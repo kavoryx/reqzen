@@ -17,6 +17,7 @@ test('a damaged or partial library loads with bad entries dropped and duplicates
   assert.equal(store.collections.length, 1);
   assert.equal(store.collections[0].name, 'Untitled collection');
   assert.match(store.collections[0].id, /^col:/);
+  assert.deepEqual(store.hiddenApis, []);
 });
 
 test('the app format round-trips a collection and carries no tokens or variables', () => {
@@ -55,11 +56,18 @@ test('the Postman export uses variables for host and token and converts path par
 test('a missing file loads as an empty library, and a saved library round-trips', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'library-'));
   const file = path.join(dir, 'library.json');
-  assert.deepEqual(lib.load(file), { favourites: [], collections: [] });
+  assert.deepEqual(lib.load(file), { favourites: [], collections: [], hiddenApis: [] });
   fs.writeFileSync(file, '[oops');
-  assert.deepEqual(lib.load(file), { favourites: [], collections: [] });
+  assert.deepEqual(lib.load(file), { favourites: [], collections: [], hiddenApis: [] });
   const saved = lib.save(file, { favourites: [items], collections: [{ id: 'col:9', name: 'Items', items: [create] }] });
   assert.deepEqual(lib.load(file), saved);
+});
+
+test('hidden APIs are sanitized, deduplicated, and reconciled with available APIs', () => {
+  const store = lib.sanitizeStore({ hiddenApis: [items, items, { httpMethod: 'GET' }] });
+  assert.deepEqual(store.hiddenApis, [items]);
+  assert.deepEqual(lib.reconcileStore(store, [items]).hiddenApis, [items]);
+  assert.deepEqual(lib.reconcileStore(store, [create]).hiddenApis, []);
 });
 
 test('file names are safe for macOS and Windows', () => {

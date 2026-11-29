@@ -6,7 +6,7 @@ const path = require('path');
 const prefs = require('../lib/preferences');
 
 test('unknown values fall back to the defaults', () => {
-  assert.deepEqual(prefs.sanitize({ mode: 'neon', palette: 'teal' }), { mode: 'system', palette: 'teal', wrapText: false, columnWidths: null, textScale: 100, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], apiSearch: prefs.SEARCH_DEFAULTS });
+  assert.deepEqual(prefs.sanitize({ mode: 'neon', palette: 'teal' }), { mode: 'system', palette: 'teal', wrapText: false, columnWidths: null, textScale: 100, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], apiSearch: prefs.SEARCH_DEFAULTS, settingsOrder: prefs.SETTINGS_SECTIONS });
   assert.deepEqual(prefs.sanitize(null), prefs.DEFAULTS);
 });
 
@@ -17,7 +17,7 @@ test('a missing or damaged file loads as the defaults, and a saved choice round-
   fs.writeFileSync(file, '{oops');
   assert.deepEqual(prefs.load(file), prefs.DEFAULTS);
   prefs.save(file, { mode: 'dark', palette: 'violet', textScale: 130 });
-  assert.deepEqual(prefs.load(file), { mode: 'dark', palette: 'violet', wrapText: false, columnWidths: null, textScale: 130, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], apiSearch: prefs.SEARCH_DEFAULTS });
+  assert.deepEqual(prefs.load(file), { mode: 'dark', palette: 'violet', wrapText: false, columnWidths: null, textScale: 130, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], apiSearch: prefs.SEARCH_DEFAULTS, settingsOrder: prefs.SETTINGS_SECTIONS });
 });
 
 test('text size accepts only supported increments and bounds', () => {
@@ -44,6 +44,13 @@ test('shortcut and contract approval preferences are sanitized', () => {
   assert.equal(value.shortcuts.find, prefs.SHORTCUTS.find);
   assert.equal(value.acceptAllIncompleteContracts, true);
   assert.deepEqual(value.acceptedIncompleteServices, ['Orders']);
+});
+
+test('settings section order accepts complete permutations and rejects invalid orders', () => {
+  const reordered = [...prefs.SETTINGS_SECTIONS].reverse();
+  assert.deepEqual(prefs.sanitizeSettingsOrder(reordered), reordered);
+  assert.deepEqual(prefs.sanitizeSettingsOrder(['appearance']), prefs.SETTINGS_SECTIONS);
+  assert.deepEqual(prefs.sanitizeSettingsOrder([...prefs.SETTINGS_SECTIONS.slice(1), 'appearance', 'appearance']), prefs.SETTINGS_SECTIONS);
 });
 
 test('API search settings retain editable guidance and migrate legacy alias groups', () => {

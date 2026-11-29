@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import {
   arrayOf,
   errorMessage,
@@ -12,8 +12,13 @@ import {
 } from './apiSearch.mjs';
 
 type View = 'home' | 'catalog' | 'collections' | 'settings';
+type LibraryTab = 'collections' | 'favorites' | 'saved-requests' | 'hidden-apis';
 type SettingsSection = 'appearance' | 'shortcuts' | 'api-search' | 'contracts' | 'environments' | 'variables' | 'tokens' | 'ai' | 'documentation' | 'scan-rules' | 'privacy';
 type Severity = 'success' | 'error' | 'info';
+const defaultSettingsOrder: SettingsSection[] = [
+  'appearance', 'shortcuts', 'api-search', 'contracts', 'environments',
+  'tokens', 'variables', 'ai', 'scan-rules', 'documentation', 'privacy',
+];
 
 interface ApiParameter {
   name: string;
@@ -105,6 +110,7 @@ interface LibraryItem {
 interface Library {
   favourites: LibraryItem[];
   collections: Array<{ id: string; name: string; items: LibraryItem[] }>;
+  hiddenApis: LibraryItem[];
 }
 
 interface Preferences {
@@ -119,6 +125,7 @@ interface Preferences {
   apiSearch: {
     instructions: string;
   };
+  settingsOrder: SettingsSection[];
 }
 
 interface WorkspaceSnapshot {
@@ -178,6 +185,7 @@ const defaultPreferences: Preferences = {
   apiSearch: {
     instructions: DEFAULT_SEARCH_INSTRUCTIONS,
   },
+  settingsOrder: [...defaultSettingsOrder],
 };
 
 type ShortcutAction = 'command' | 'settings' | 'find' | 'snapshot' | 'newRequest' | 'send';
@@ -469,6 +477,13 @@ function libraryItem(operation: Operation): LibraryItem {
     contextPath: '',
     defaultBody: '',
   };
+}
+
+function sameLibraryItem(left: LibraryItem, right: LibraryItem): boolean {
+  return left.httpMethod === right.httpMethod
+    && left.pathTemplate === right.pathTemplate
+    && left.serviceName === right.serviceName
+    && left.contractVersion === right.contractVersion;
 }
 
 function versionFor(operation: Operation): string {
@@ -913,8 +928,37 @@ function OperationCustomFields({ operation, definitions, onSave }: {
   </details>;
 }
 
+function useDismissDetailsMenus() {
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      document.querySelectorAll<HTMLDetailsElement>('.request-action-menu[open], .library-item-actions[open]')
+        .forEach((menu) => {
+          if (!menu.contains(target)) menu.open = false;
+        });
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const menus = document.querySelectorAll<HTMLDetailsElement>('.request-action-menu[open], .library-item-actions[open]');
+      if (!menus.length) return;
+      const firstSummary = menus[0].querySelector('summary');
+      menus.forEach((menu) => { menu.open = false; });
+      firstSummary?.focus();
+      event.stopPropagation();
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
+}
+
 function App() {
   const desktop = window.desktop;
+  useDismissDetailsMenus();
   const platform: Platform = desktop.platform;
   const [view, setView] = useState<View>('home');
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('appearance');
@@ -923,7 +967,8 @@ function App() {
   const [activeSnapshotId, setActiveSnapshotId] = useState('');
   const [snapshotName, setSnapshotName] = useState('');
   const [preferences, setPreferences] = useState<Preferences>(defaultPreferences);
-  const [library, setLibrary] = useState<Library>({ favourites: [], collections: [] });
+  const [library, setLibrary] = useState<Library>({ favourites: [], collections: [], hiddenApis: [] });
+  const [libraryTab, setLibraryTab] = useState<LibraryTab>('collections');
   const [variables, setVariables] = useState<Variable[]>([]);
   const [customRequests, setCustomRequests] = useState<Array<Record<string, unknown>>>([]);
   const [environments, setEnvironments] = useState<Environment[]>([]);
@@ -989,6 +1034,7 @@ function App() {
   const [acceptIncomplete, setAcceptIncomplete] = useState(false);
   const [collectionEditor, setCollectionEditor] = useState<string | null>(null);
   const [customRequestEditor, setCustomRequestEditor] = useState(false);
+  const [customRequestId, setCustomRequestId] = useState('');
   const [customRequestMode, setCustomRequestMode] = useState<'form' | 'curl'>('form');
   const [curlCommand, setCurlCommand] = useState('');
   const [customRequestDraft, setCustomRequestDraft] = useState({
@@ -1124,6 +1170,7 @@ function App() {
     setLibrary({
       favourites: arrayOf<LibraryItem>(libraryData.favourites),
       collections: arrayOf<Library['collections'][number]>(libraryData.collections),
+      hiddenApis: arrayOf<LibraryItem>(libraryData.hiddenApis),
     });
     setCustomRequests(arrayOf<Record<string, unknown>>(record(requestResult).requests));
     setTokenTypes(arrayOf<TokenType>(record(tokenResult).types));
@@ -1160,6 +1207,12 @@ function App() {
         const savedSearch = record(saved.apiSearch);
         const shortcuts = Object.fromEntries(Object.entries(defaultPreferences.shortcuts).map(([action, fallback]) =>
           [action, typeof savedShortcuts[action] === 'string' ? String(savedShortcuts[action]) : fallback])) as Record<ShortcutAction, string>;
+        const savedSettingsOrder = arrayOf<string>(saved.settingsOrder);
+        const settingsOrder = savedSettingsOrder.length === defaultSettingsOrder.length
+          && new Set(savedSettingsOrder).size === defaultSettingsOrder.length
+          && savedSettingsOrder.every((id) => defaultSettingsOrder.includes(id as SettingsSection))
+          ? savedSettingsOrder as SettingsSection[]
+          : [...defaultSettingsOrder];
         setPreferences({
           mode,
           palette,
@@ -1174,6 +1227,7 @@ function App() {
               ? savedSearch.instructions
               : defaultPreferences.apiSearch.instructions,
           },
+          settingsOrder,
         });
         void desktop.setTextScale(textScale).then((result) => {
           const problem = resultError(result);
@@ -1356,13 +1410,13 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (customRequestEditor) {
+    if (customRequestEditor && !customRequestId) {
       setCustomRequestMode('form');
       setCurlCommand('');
       setCustomRequestDraft({ name: '', method: 'GET', url: '', auth: 'none', body: '' });
       setCustomRequestHeaders([]);
     }
-  }, [customRequestEditor]);
+  }, [customRequestEditor, customRequestId]);
 
   useEffect(() => {
     requestPlanningSequence.current++;
@@ -1396,11 +1450,13 @@ function App() {
     });
   }, [docsSettings.docs, snapshot]);
   const scopedOperations = useMemo(() => {
-    if (!selectedService) return documentedOperations;
+    const visibleOperations = documentedOperations.filter((operation) =>
+      !library.hiddenApis.some((item) => sameLibraryItem(item, libraryItem(operation))));
+    if (!selectedService) return visibleOperations;
     const selectedName = snapshot?.services.find((service) => service.serviceId === selectedService)?.name;
-    return documentedOperations.filter((operation) =>
+    return visibleOperations.filter((operation) =>
       inApiSearchScope(operation, selectedService, selectedName));
-  }, [documentedOperations, selectedService, snapshot?.services]);
+  }, [documentedOperations, library.hiddenApis, selectedService, snapshot?.services]);
   const searchCandidates = useMemo(() => scopedOperations.map((operation) => ({
     id: operation.operationId,
     method: operation.httpMethod,
@@ -1817,6 +1873,7 @@ function App() {
     setLibrary({
       favourites: arrayOf<LibraryItem>(saved.favourites),
       collections: arrayOf<Library['collections'][number]>(saved.collections),
+      hiddenApis: arrayOf<LibraryItem>(saved.hiddenApis),
     });
   };
 
@@ -1830,9 +1887,9 @@ function App() {
     };
     try {
       await persistLibrary(next);
-      notify('Removed from favourites.', 'success');
+      notify('Removed from Favorites.', 'success');
     } catch (error) {
-      notify(`Could not update favourites: ${errorMessage(error)}`, 'error');
+      notify(`Could not update Favorites: ${errorMessage(error)}`, 'error');
     }
   };
 
@@ -1855,6 +1912,45 @@ function App() {
     }
   };
 
+  const deleteCollection = async (collectionId: string) => {
+    const next = {
+      ...library,
+      collections: library.collections.filter((collection) => collection.id !== collectionId),
+    };
+    try {
+      await persistLibrary(next);
+      notify('Collection deleted.', 'success');
+      return true;
+    } catch (error) {
+      notify(`Could not delete the collection: ${errorMessage(error)}`, 'error');
+      return false;
+    }
+  };
+
+  const hideOperation = async (operation: Operation) => {
+    const item = libraryItem(operation);
+    if (library.hiddenApis.some((hidden) => sameLibraryItem(hidden, item))) return;
+    try {
+      await persistLibrary({ ...library, hiddenApis: [...library.hiddenApis, item] });
+      setSelectedOperation(null);
+      notify('API hidden. You can restore it from Library > Hidden APIs.', 'success');
+    } catch (error) {
+      notify(`Could not hide the API: ${errorMessage(error)}`, 'error');
+    }
+  };
+
+  const unhideApi = async (item: LibraryItem) => {
+    try {
+      await persistLibrary({
+        ...library,
+        hiddenApis: library.hiddenApis.filter((hidden) => !sameLibraryItem(hidden, item)),
+      });
+      notify('API restored to the catalog.', 'success');
+    } catch (error) {
+      notify(`Could not restore the API: ${errorMessage(error)}`, 'error');
+    }
+  };
+
   const toggleFavourite = async (operation: Operation) => {
     const item = libraryItem(operation);
     const exists = library.favourites.some((favourite) =>
@@ -1872,9 +1968,9 @@ function App() {
     };
     try {
       await persistLibrary(next);
-      notify(exists ? 'Removed from favourites.' : 'Added to favourites.', 'success');
+      notify(exists ? 'Removed from Favorites.' : 'Added to Favorites.', 'success');
     } catch (error) {
-      notify(`Could not update favourites: ${errorMessage(error)}`, 'error');
+      notify(`Could not update Favorites: ${errorMessage(error)}`, 'error');
     }
   };
 
@@ -2363,22 +2459,65 @@ function App() {
       body: String(form.get('body') || ''),
     };
     try {
-      const result = record(await desktop.saveCustomRequest({ request }));
+      const result = record(await desktop.saveCustomRequest({ id: customRequestId, request }));
       const problem = resultError(result);
       if (problem) throw new Error(problem);
       setCustomRequests(arrayOf<Record<string, unknown>>(result.requests));
       setCustomRequestEditor(false);
-      notify('Custom request saved.', 'success');
+      setCustomRequestId('');
+      notify(customRequestId ? 'Saved request updated.' : 'Request saved.', 'success');
     } catch (error) {
       notify(`Could not save custom request: ${errorMessage(error)}`, 'error');
+    }
+  };
+
+  const editCustomRequest = (item: Record<string, unknown>) => {
+    setCustomRequestId(String(item.id || ''));
+    setCustomRequestDraft({
+      name: String(item.name || ''),
+      method: String(item.method || 'GET'),
+      url: String(item.url || ''),
+      auth: String(item.auth || 'none'),
+      body: String(item.body || ''),
+    });
+    setCustomRequestHeaders(arrayOf<{ key: string; value: string; enabled: boolean }>(item.headers));
+    setCustomRequestMode('form');
+    setCustomRequestEditor(true);
+  };
+
+  const duplicateCustomRequest = async (item: Record<string, unknown>) => {
+    try {
+      const result = record(await desktop.saveCustomRequest({
+        request: { ...item, name: `${String(item.name || 'Request')} copy` },
+      }));
+      const problem = resultError(result);
+      if (problem) throw new Error(problem);
+      setCustomRequests(arrayOf<Record<string, unknown>>(result.requests));
+      notify('Saved request duplicated.', 'success');
+    } catch (error) {
+      notify(`Could not duplicate the request: ${errorMessage(error)}`, 'error');
+    }
+  };
+
+  const deleteCustomRequest = async (item: Record<string, unknown>) => {
+    try {
+      const result = record(await desktop.deleteCustomRequest(String(item.id || '')));
+      const problem = resultError(result);
+      if (problem) throw new Error(problem);
+      setCustomRequests(arrayOf<Record<string, unknown>>(result.requests));
+      notify('Saved request deleted.', 'success');
+      return true;
+    } catch (error) {
+      notify(`Could not delete the request: ${errorMessage(error)}`, 'error');
+      return false;
     }
   };
 
   const commandResults = useMemo(() => {
     const query = commandQuery.trim().toLowerCase();
     const rows = [
-      ...(['Home', 'Catalog', 'Collections', 'Settings'] as const).map((label) => ({ label, action: () => {
-        setView(label === 'Home' ? 'home' : label === 'Catalog' ? 'catalog' : label === 'Collections' ? 'collections' : 'settings');
+      ...(['Home', 'Catalog', 'Library', 'Settings'] as const).map((label) => ({ label, action: () => {
+        setView(label === 'Home' ? 'home' : label === 'Catalog' ? 'catalog' : label === 'Library' ? 'collections' : 'settings');
         setCommandOpen(false);
       } })),
       ...environments.map((environment) => ({ label: `Switch environment · ${environment.name}`, action: () => {
@@ -2399,7 +2538,7 @@ function App() {
 
   const currentServiceName = snapshot?.services.find((service) => service.serviceId === selectedService)?.name || 'All services';
   const isFavourite = selectedOperation && library.favourites.some((favourite) =>
-    favourite.operationId === selectedOperation.operationId);
+    sameLibraryItem(favourite, libraryItem(selectedOperation)));
   const startWorkspaceResize = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     const startX = event.clientX;
@@ -2417,7 +2556,7 @@ function App() {
   };
 
   if (loading) {
-    return <main className="loading-screen" aria-live="polite"><span className="brand-mark">R</span><p>Preparing your workspace…</p></main>;
+    return <main className="loading-screen" aria-live="polite"><span className="brand-mark" aria-hidden="true" /><p>Preparing your workspace…</p></main>;
   }
 
   return (
@@ -2425,7 +2564,7 @@ function App() {
       <FullTextPreview />
       <header className="topbar">
         <button className="brand no-drag" type="button" onClick={() => setView('home')} aria-label="Reqzen home">
-          <span className="brand-mark">R</span><span>Reqzen</span>
+          <span className="brand-mark" aria-hidden="true" /><span>Reqzen</span>
         </button>
         <div className="toolbar-search no-drag">
           <span aria-hidden="true">⌕</span>
@@ -2538,7 +2677,7 @@ function App() {
               <p className="sidebar-label"><span>Workspace</span><span className="sidebar-controls"><button type="button" aria-label={`Move workspace to ${workspaceSide === 'left' ? 'right' : 'left'}`} onClick={() => setWorkspaceSide((side) => side === 'left' ? 'right' : 'left')}>⇄</button><button type="button" aria-label="Collapse workspace" onClick={() => setWorkspaceCollapsed(true)}>‹</button></span></p>
               <NavButton active={false} onClick={() => setView('home')} icon="⌂">Home</NavButton>
               <NavButton active={view === 'catalog'} onClick={() => setView('catalog')} icon="◫">Catalog</NavButton>
-              <NavButton active={view === 'collections'} onClick={() => setView('collections')} icon="▤">Collections</NavButton>
+              <NavButton active={view === 'collections'} onClick={() => { setLibraryTab('collections'); setView('collections'); }} icon="▤">Library</NavButton>
             </div>
             <div className="sidebar-group snapshot-group">
               <p className="sidebar-label">Sources <span>{workspaceSnapshots.length}</span></p>
@@ -2553,18 +2692,18 @@ function App() {
               <button type="button" className="sidebar-add-source" onClick={() => { void openSnapshot(); }}>＋ Add snapshot</button>
             </div>
             <div className="sidebar-group">
-              <p className="sidebar-label">Pinned</p>
-              {library.favourites.length ? library.favourites.slice(0, 6).map((item) => {
+              <p className="sidebar-label">Favorite APIs {library.favourites.length > 0 && <button type="button" onClick={() => { setLibraryTab('favorites'); setView('collections'); }}>View all</button>}</p>
+              {library.favourites.length ? library.favourites.slice(0, 5).map((item) => {
                 const operation = snapshot?.operations.find((row) => row.operationId === item.operationId);
                 return (
                   <div className="sidebar-favourite-row" key={`${item.serviceName}-${item.httpMethod}-${item.pathTemplate}`}>
                     <button className="sidebar-favourite" type="button" onClick={() => operation && openOperation(operation)}>
                       <MethodBadge method={item.httpMethod} /><span>{item.pathTemplate}</span>
                     </button>
-                    <button className="sidebar-favourite-remove" type="button" aria-label={`Unpin ${item.pathTemplate}`} title="Remove from pinned" onClick={() => { void removeFavouriteItem(item); }}>×</button>
+                    <button className="sidebar-favourite-remove" type="button" aria-label={`Remove ${item.pathTemplate} from Favorites`} title="Remove from Favorites" onClick={() => { void removeFavouriteItem(item); }}>×</button>
                   </div>
                 );
-              }) : <p className="sidebar-empty">Favourite APIs to pin them here.</p>}
+              }) : <p className="sidebar-empty">Favorite APIs to keep them close.</p>}
             </div>
             <div className="sidebar-bottom">
               <NavButton active={view === 'settings'} onClick={() => openSettings()} icon="⚙">Settings</NavButton>
@@ -2599,6 +2738,7 @@ function App() {
               serviceName={currentServiceName}
               onSelectService={setSelectedService}
               onOpenOperation={openOperation}
+              onHideOperation={(operation) => { void hideOperation(operation); }}
               onNewRequest={() => setCustomRequestEditor(true)}
               apiFields={apiFieldsFor(snapshot)}
               onReorderFields={(fields) => {
@@ -2635,14 +2775,23 @@ function App() {
           {view === 'collections' && (
             <Collections
               library={library}
+              activeTab={libraryTab}
+              onTab={setLibraryTab}
               customRequests={customRequests}
               operations={snapshot?.operations || []}
               onCreate={() => setCollectionEditor('')}
               onNewRequest={() => setCustomRequestEditor(true)}
               onOpen={openOperation}
               onNotify={notify}
+              onBrowseCatalog={() => setView('catalog')}
+              onImportedLibrary={(imported) => setLibrary(imported)}
+              onEditSavedRequest={editCustomRequest}
+              onDuplicateSavedRequest={(item) => { void duplicateCustomRequest(item); }}
+              onDeleteSavedRequest={deleteCustomRequest}
               onRemoveFavourite={(item) => { void removeFavouriteItem(item); }}
               onRemoveCollectionItem={(collectionId, item) => { void removeCollectionItem(collectionId, item); }}
+              onDeleteCollection={deleteCollection}
+              onUnhideApi={(item) => { void unhideApi(item); }}
             />
           )}
           {view === 'settings' && (
@@ -2791,13 +2940,12 @@ function App() {
           body={requestBody}
           onBody={setRequestBody}
           response={response}
-          acceptIncomplete={acceptIncomplete}
-          onAcceptIncomplete={setAcceptIncomplete}
           sendShortcut={shortcut(platform, preferences.shortcuts.send)}
           busy={busy}
           isFavourite={!!isFavourite}
           collections={library.collections}
           onFavourite={() => { void toggleFavourite(selectedOperation); }}
+          onHide={() => { void hideOperation(selectedOperation); }}
           onAddToCollection={(id) => { void addToCollection(id, selectedOperation); }}
           onSend={() => { void sendSelectedRequest(); }}
           documentationBusy={docJob.state === 'running'}
@@ -2946,7 +3094,7 @@ function App() {
       )}
 
       {collectionEditor !== null && (
-        <Dialog title="New collection" detail="Keep related APIs together for a repeatable workflow." onClose={() => setCollectionEditor('')}>
+        <Dialog title="New collection" detail="Keep related APIs together for a repeatable workflow." onClose={() => setCollectionEditor(null)}>
           <form className="dialog-form" onSubmit={(event) => { void createCollection(event); }}>
             <Field label="Collection name"><input autoFocus value={collectionEditor || ''} onChange={(event) => setCollectionEditor(event.target.value)} placeholder="Release checks" maxLength={80} /></Field>
             <div className="dialog-actions"><Button type="button" onClick={() => setCollectionEditor(null)}>Cancel</Button><Button variant="primary" type="submit">Create collection</Button></div>
@@ -2955,7 +3103,7 @@ function App() {
       )}
 
       {customRequestEditor && (
-        <Dialog title="New request" detail="Prepare a one-off request, or save it for later. Nothing is sent until you choose Send." onClose={() => setCustomRequestEditor(false)} className="wide-dialog">
+        <Dialog title={customRequestId ? 'Edit saved request' : 'New request'} detail="Prepare a reusable request. Nothing is sent until you choose Send." onClose={() => { setCustomRequestEditor(false); setCustomRequestId(''); }} className="wide-dialog">
           <div className="segmented-control custom-request-mode" role="group" aria-label="Request creation mode">
             <button type="button" className={customRequestMode === 'form' ? 'selected' : ''} aria-pressed={customRequestMode === 'form'} onClick={() => setCustomRequestMode('form')}>Enter details</button>
             <button type="button" className={customRequestMode === 'curl' ? 'selected' : ''} aria-pressed={customRequestMode === 'curl'} onClick={() => setCustomRequestMode('curl')}>Paste curl</button>
@@ -3002,7 +3150,7 @@ function App() {
             <Field label="Authentication"><select name="auth" defaultValue={customRequestDraft.auth}><option value="none">None</option><option value="bearer">Bearer token</option></select></Field>
             {customRequestHeaders.length > 0 && <div className="privacy-note">Imported headers: {customRequestHeaders.map((header) => header.key).join(', ')}</div>}
             <Field label="Request body (JSON or text)"><textarea name="body" rows={4} defaultValue={customRequestDraft.body} placeholder='{"limit": 20}' /></Field>
-            <div className="dialog-actions"><Button type="button" onClick={() => setCustomRequestEditor(false)}>Cancel</Button><Button variant="primary" type="submit">Save request</Button></div>
+            <div className="dialog-actions"><Button type="button" onClick={() => { setCustomRequestEditor(false); setCustomRequestId(''); }}>Cancel</Button><Button variant="primary" type="submit">{customRequestId ? 'Save changes' : 'Save request'}</Button></div>
           </form>
           )}
         </Dialog>
@@ -3216,6 +3364,7 @@ function Catalog({
   serviceName,
   onSelectService,
   onOpenOperation,
+  onHideOperation,
   onNewRequest,
   snapshotName,
   aiIds,
@@ -3237,6 +3386,7 @@ function Catalog({
   serviceName: string;
   onSelectService: (serviceId: string) => void;
   onOpenOperation: (operation: Operation) => void;
+  onHideOperation: (operation: Operation) => void;
   onNewRequest: () => void;
   snapshotName: string;
   aiIds: string[];
@@ -3462,7 +3612,8 @@ function Catalog({
               </div>
               <div className="operation-rows">
               {pageOperations.map((operation) => (
-                <button className={`operation-row ${aiSet.has(operation.operationId) ? 'ai-suggested' : ''}`} key={operation.operationId} type="button" style={columnsStyle} onClick={() => onOpenOperation(operation)}>
+                <div className="operation-row-wrap" key={operation.operationId}>
+                <button className={`operation-row ${aiSet.has(operation.operationId) ? 'ai-suggested' : ''}`} type="button" style={columnsStyle} onClick={() => onOpenOperation(operation)}>
                   {visibleFields.map((field) => {
                     const value = apiFieldValue(operation, field);
                     if (field.kind === 'operation' && field.key === 'httpMethod') return <MethodBadge key={`${field.kind}:${field.key}`} method={operation.httpMethod} />;
@@ -3489,6 +3640,14 @@ function Catalog({
                     );
                   })}
                 </button>
+                <button
+                  className="operation-hide-action"
+                  type="button"
+                  aria-label={`Hide ${operation.httpMethod} ${operation.pathTemplate} from catalog`}
+                  title="Hide from catalog"
+                  onClick={() => onHideOperation(operation)}
+                >Hide</button>
+                </div>
               ))}
               </div>
               <nav className="catalog-pagination" aria-label="Catalog pages">
@@ -3541,12 +3700,11 @@ function RequestDialog({
   body,
   onBody,
   response,
-  acceptIncomplete,
-  onAcceptIncomplete,
   busy,
   isFavourite,
   collections,
   onFavourite,
+  onHide,
   onAddToCollection,
   onSend,
   documentationBusy,
@@ -3574,12 +3732,11 @@ function RequestDialog({
   body: string;
   onBody: (body: string) => void;
   response: Record<string, unknown> | null;
-  acceptIncomplete: boolean;
-  onAcceptIncomplete: (accept: boolean) => void;
   busy: boolean;
   isFavourite: boolean;
   collections: Library['collections'];
   onFavourite: () => void;
+  onHide: () => void;
   onAddToCollection: (collectionId: string) => void;
   onSend: () => void;
   documentationBusy: boolean;
@@ -3638,6 +3795,37 @@ function RequestDialog({
     return lines.join(' \\\n');
   }, [body, headers, operation.httpMethod, parameters, requestUrl, values]);
   const [copyState, setCopyState] = useState<'idle' | 'response' | 'curl'>('idle');
+  const [requestHeight, setRequestHeight] = useState<number | null>(null);
+  const [requestBottom, setRequestBottom] = useState(0);
+  const resizeStart = useRef<{ pointerY: number; height: number; bottom: number; edge: 'top' | 'bottom' } | null>(null);
+  const requestPanelRef = useRef<HTMLElement | null>(null);
+  const maximumRequestHeight = () => Math.max(320, window.innerHeight - (window.desktop.platform === 'win' ? 64 : 16));
+  const minimumRequestHeight = () => Math.min(360, maximumRequestHeight());
+  const availableRequestHeight = () => maximumRequestHeight() - requestBottom;
+  const resizeRequest = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!resizeStart.current) return;
+    const delta = event.clientY - resizeStart.current.pointerY;
+    if (resizeStart.current.edge === 'top') {
+      const next = resizeStart.current.height - delta;
+      setRequestHeight(Math.min(availableRequestHeight(), Math.max(minimumRequestHeight(), next)));
+      return;
+    }
+    const nextBottom = Math.min(
+      maximumRequestHeight() - minimumRequestHeight(),
+      Math.max(0, resizeStart.current.bottom - delta),
+    );
+    const appliedDelta = resizeStart.current.bottom - nextBottom;
+    setRequestBottom(nextBottom);
+    setRequestHeight(Math.min(maximumRequestHeight() - nextBottom,
+      Math.max(minimumRequestHeight(), resizeStart.current.height + appliedDelta)));
+  };
+  const startRequestResize = (event: ReactPointerEvent<HTMLDivElement>, edge: 'top' | 'bottom') => {
+    event.preventDefault();
+    const panel = requestPanelRef.current;
+    if (!panel) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeStart.current = { pointerY: event.clientY, height: panel.getBoundingClientRect().height, bottom: requestBottom, edge };
+  };
   const copyText = async (value: string, kind: 'response' | 'curl') => {
     try {
       await navigator.clipboard.writeText(value);
@@ -3698,7 +3886,38 @@ function RequestDialog({
     <div className="request-scrim" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <section className="request-panel" role="dialog" aria-modal="true" aria-labelledby="request-title">
+      <section
+        ref={requestPanelRef}
+        className="request-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="request-title"
+        style={{
+          ...(requestHeight === null ? {} : { height: `${requestHeight}px` }),
+          ...(requestBottom > 0 ? { marginBottom: `${requestBottom}px` } : {}),
+        }}
+      >
+        <div
+          className="request-height-resizer"
+          role="separator"
+          aria-label="Resize request builder height"
+          aria-orientation="horizontal"
+          aria-valuemin={minimumRequestHeight()}
+          aria-valuemax={availableRequestHeight()}
+          aria-valuenow={requestHeight ?? Math.min(820, maximumRequestHeight())}
+          tabIndex={0}
+          onPointerDown={(event) => startRequestResize(event, 'top')}
+          onPointerMove={resizeRequest}
+          onPointerUp={() => { resizeStart.current = null; }}
+          onPointerCancel={() => { resizeStart.current = null; }}
+          onDoubleClick={() => { setRequestHeight(null); setRequestBottom(0); }}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            const current = requestHeight ?? requestPanelRef.current?.getBoundingClientRect().height ?? 820;
+            setRequestHeight(Math.min(availableRequestHeight(), Math.max(minimumRequestHeight(), current + (event.key === 'ArrowUp' ? 32 : -32))));
+          }}
+        ><span aria-hidden="true" /></div>
         <header className="request-header">
           <div><p className="breadcrumb">CATALOG <span>/</span> {operation.serviceName.toUpperCase()}</p><h2 id="request-title">Request builder</h2></div>
           <button className="request-close-button" type="button" aria-label="Close request" onClick={onClose}>
@@ -3713,7 +3932,54 @@ function RequestDialog({
         <div className="request-context"><strong>{operation.summary || operation.pathTemplate}</strong><span>{operation.description || 'Review the inputs below before sending.'}</span></div>
         <div className="request-content">
           <section className="request-section">
-            <div className="request-section-head"><div><h3>Request settings</h3><p>Values are used for this request only.</p></div><div className="request-quick-actions"><button type="button" className="quiet-action" onClick={onFavourite}>{isFavourite ? '★ Saved' : '☆ Favourite'}</button><button type="button" className="quiet-action" onClick={onDocument} disabled={documentationBusy}>{documentationBusy ? 'Documenting…' : 'Document'}</button></div></div>
+            <div className="request-section-head">
+              <div><h3>Request settings</h3><p>Values are used for this request only.</p></div>
+              <div className="request-quick-actions">
+                <button
+                  type="button"
+                  className={`request-favourite-button${isFavourite ? ' selected' : ''}`}
+                  aria-pressed={isFavourite}
+                  aria-label={isFavourite ? 'Remove from Favorites' : 'Add to Favorites'}
+                  title={isFavourite ? 'Remove from Favorites' : 'Add to Favorites'}
+                  onClick={onFavourite}
+                >
+                  <span aria-hidden="true">{isFavourite ? '★' : '☆'}</span>
+                </button>
+                <details className="request-action-menu" onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector('summary')?.focus();
+                  }
+                }}>
+                  <summary aria-label="More request actions" title="More request actions"><span aria-hidden="true">•••</span></summary>
+                  <div className="request-action-menu-items" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={documentationBusy}
+                      onClick={(event) => {
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                        onDocument();
+                      }}
+                    >
+                      {documentationBusy ? 'Generating document…' : 'Generate document'}
+                    </button>
+                    <div className="overflow-divider" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="text-danger"
+                      onClick={(event) => {
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                        onHide();
+                      }}
+                    >
+                      Hide from catalog
+                    </button>
+                  </div>
+                </details>
+              </div>
+            </div>
             <OperationCustomFields key={operation.operationId} operation={operation} definitions={customFields} onSave={onSaveCustomFields} />
             <Field label="Request builder document" hint="Paste or describe the request, then apply it to refresh recognized fields. Values are never sent automatically.">
               <AutoGrowTextarea
@@ -3762,9 +4028,6 @@ function RequestDialog({
               <textarea rows={3} value={headers} onChange={(event) => onHeaders(event.target.value)} placeholder="Accept: application/json" />
             </Field>
             {bodyMethod && <Field label="Request body (JSON or text)"><textarea rows={6} value={body} onChange={(event) => onBody(event.target.value)} placeholder='{"example": true}' /></Field>}
-            {operation.schemaComplete === false && (
-              <label className="check-row incomplete-check"><input type="checkbox" checked={acceptIncomplete} onChange={(event) => onAcceptIncomplete(event.target.checked)} /><span><strong>Accept incomplete API contract</strong><small>Reqzen will still check the request destination and environment before sending.</small></span></label>
-            )}
             {collections.length > 0 && (
               <Field label="Add to collection"><select value="" onChange={(event) => { if (event.target.value) onAddToCollection(event.target.value); }}>
                 <option value="">Choose a collection</option>{collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
@@ -3796,6 +4059,32 @@ function RequestDialog({
               ) : <div className="response-placeholder"><span className="response-placeholder-icon">↗</span><strong>Ready when you are</strong><p>Review the request, then select Send.</p></div>}
           </section>
         </div>
+        <div
+          className="request-height-resizer request-height-resizer-bottom"
+          role="separator"
+          aria-label="Resize request builder height from bottom"
+          aria-orientation="horizontal"
+          aria-valuemin={minimumRequestHeight()}
+          aria-valuemax={maximumRequestHeight() - requestBottom}
+          aria-valuenow={requestHeight ?? Math.min(820, maximumRequestHeight())}
+          tabIndex={0}
+          onPointerDown={(event) => startRequestResize(event, 'bottom')}
+          onPointerMove={resizeRequest}
+          onPointerUp={() => { resizeStart.current = null; }}
+          onPointerCancel={() => { resizeStart.current = null; }}
+          onDoubleClick={() => { setRequestHeight(null); setRequestBottom(0); }}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            const current = requestHeight ?? requestPanelRef.current?.getBoundingClientRect().height ?? 820;
+            const requestedDelta = event.key === 'ArrowDown' ? 32 : -32;
+            const nextBottom = Math.min(maximumRequestHeight() - minimumRequestHeight(), Math.max(0, requestBottom - requestedDelta));
+            const appliedDelta = requestBottom - nextBottom;
+            setRequestBottom(nextBottom);
+            setRequestHeight(Math.min(maximumRequestHeight() - nextBottom,
+              Math.max(minimumRequestHeight(), current + appliedDelta)));
+          }}
+        ><span aria-hidden="true" /></div>
       </section>
     </div>
   );
@@ -3803,27 +4092,49 @@ function RequestDialog({
 
 function Collections({
   library,
+  activeTab,
+  onTab,
   customRequests,
   operations,
   onCreate,
   onNewRequest,
   onOpen,
   onNotify,
+  onBrowseCatalog,
+  onImportedLibrary,
+  onEditSavedRequest,
+  onDuplicateSavedRequest,
+  onDeleteSavedRequest,
   onRemoveFavourite,
   onRemoveCollectionItem,
+  onDeleteCollection,
+  onUnhideApi,
 }: {
   library: Library;
+  activeTab: LibraryTab;
+  onTab: (tab: LibraryTab) => void;
   customRequests: Array<Record<string, unknown>>;
   operations: Operation[];
   onCreate: () => void;
   onNewRequest: () => void;
   onOpen: (operation: Operation) => void;
   onNotify: (message: string, severity?: Severity) => void;
+  onBrowseCatalog: () => void;
+  onImportedLibrary: (library: Library) => void;
+  onEditSavedRequest: (item: Record<string, unknown>) => void;
+  onDuplicateSavedRequest: (item: Record<string, unknown>) => void;
+  onDeleteSavedRequest: (item: Record<string, unknown>) => Promise<boolean>;
   onRemoveFavourite: (item: LibraryItem) => void;
   onRemoveCollectionItem: (collectionId: string, item: LibraryItem) => void;
+  onDeleteCollection: (collectionId: string) => Promise<boolean>;
+  onUnhideApi: (item: LibraryItem) => void;
 }) {
   const desktop = window.desktop;
   const [importing, setImporting] = useState(false);
+  const [collectionToDelete, setCollectionToDelete] = useState<Library['collections'][number] | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [savedRequestToDelete, setSavedRequestToDelete] = useState<Record<string, unknown> | null>(null);
+  const [query, setQuery] = useState('');
   const importCollection = async () => {
     setImporting(true);
     try {
@@ -3831,7 +4142,15 @@ function Collections({
       const problem = resultError(result);
       if (problem) {
         if (!record(result).cancelled) onNotify(problem, 'error');
-      } else onNotify('Collection imported.', 'success');
+      } else {
+        const imported = record(result.library);
+        onImportedLibrary({
+          favourites: arrayOf<LibraryItem>(imported.favourites),
+          collections: arrayOf<Library['collections'][number]>(imported.collections),
+          hiddenApis: arrayOf<LibraryItem>(imported.hiddenApis),
+        });
+        onNotify('Collection imported.', 'success');
+      }
     } catch (error) {
       onNotify(`Could not import collection: ${errorMessage(error)}`, 'error');
     } finally {
@@ -3848,41 +4167,151 @@ function Collections({
       onNotify(`Could not export collection: ${errorMessage(error)}`, 'error');
     }
   };
-  const savedOperations = [...library.favourites, ...library.collections.flatMap((collection) => collection.items)];
+  const normalizedQuery = query.trim().toLowerCase();
+  const operationFor = (item: LibraryItem) => operations.find((operation) =>
+    sameLibraryItem(libraryItem(operation), item));
+  const favorites = library.favourites.filter((item) =>
+    `${item.httpMethod} ${item.pathTemplate} ${item.serviceName} ${item.summary}`.toLowerCase().includes(normalizedQuery));
+  const collections = library.collections.filter((collection) =>
+    `${collection.name} ${collection.items.map((item) => `${item.httpMethod} ${item.pathTemplate} ${item.serviceName}`).join(' ')}`
+      .toLowerCase().includes(normalizedQuery));
+  const hiddenApis = library.hiddenApis.filter((item) =>
+    `${item.httpMethod} ${item.pathTemplate} ${item.serviceName}`.toLowerCase().includes(normalizedQuery));
+  const savedRequests = customRequests.filter((item) =>
+    `${item.name || ''} ${item.method || ''} ${item.url || ''}`.toLowerCase().includes(normalizedQuery));
+  const tabs: Array<{ id: LibraryTab; label: string; count: number }> = [
+    { id: 'collections', label: 'Collections', count: library.collections.length },
+    { id: 'favorites', label: 'Favorites', count: library.favourites.length },
+    { id: 'saved-requests', label: 'Saved requests', count: customRequests.length },
+    { id: 'hidden-apis', label: 'Hidden APIs', count: library.hiddenApis.length },
+  ];
   return (
     <div className="settings-page collections-page">
       <div className="page-heading">
-        <div><p className="breadcrumb">WORKSPACE <span>/</span> COLLECTIONS</p><h1>Collections</h1><p className="page-description">Organize the APIs you use often and keep useful requests close.</p></div>
-        <div className="page-actions"><Button onClick={() => { void importCollection(); }} disabled={importing}>Import file</Button><Button variant="primary" onClick={onCreate}>＋ New collection</Button></div>
+        <div><p className="breadcrumb">WORKSPACE <span>/</span> LIBRARY</p><h1>Library</h1><p className="page-description">Keep useful APIs and requests organized and within reach.</p></div>
+        <div className="page-actions">
+          {activeTab === 'collections' && <Button onClick={() => { void importCollection(); }} disabled={importing}>Import collection</Button>}
+          {activeTab === 'collections' && <Button variant="primary" onClick={onCreate}>＋ New collection</Button>}
+          {activeTab === 'favorites' && <Button variant="primary" onClick={onBrowseCatalog}>Browse APIs</Button>}
+          {activeTab === 'saved-requests' && <Button variant="primary" onClick={onNewRequest}>＋ New request</Button>}
+          {activeTab === 'hidden-apis' && <Button onClick={onBrowseCatalog}>Review catalog</Button>}
+        </div>
       </div>
-      <div className="collection-content">
-        <section className="settings-card">
-          <div className="card-title-row"><div><h2>Favourites</h2><p>Quick access to pinned API operations.</p></div><span className="count-chip">{library.favourites.length}</span></div>
-          {library.favourites.length ? <div className="saved-items">{library.favourites.map((item) => {
-            const operation = operations.find((row) => row.operationId === item.operationId);
-            return <div key={item.operationId} className="saved-item"><button type="button" className="saved-item-main" onClick={() => operation && onOpen(operation)}><MethodBadge method={item.httpMethod} /><code>{item.pathTemplate}</code><span>{item.serviceName}</span><b>→</b></button><button type="button" className="icon-button remove-saved-button" aria-label={`Remove ${item.pathTemplate} from favourites`} onClick={() => onRemoveFavourite(item)}>×</button></div>;
-          })}</div> : <EmptyState title="No favourites yet" text="Open an API and select Favourite to pin it here." />}
-        </section>
-        <section className="settings-card">
-          <div className="card-title-row"><div><h2>Your collections</h2><p>Export as Reqzen or Postman v2.1 when you need to share.</p></div></div>
-          {library.collections.length ? library.collections.map((collection) => (
+      <div className="library-tabs" role="tablist" aria-label="Library sections">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            id={`library-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            aria-controls={`library-panel-${tab.id}`}
+            className={activeTab === tab.id ? 'selected' : ''}
+            onClick={() => { onTab(tab.id); setQuery(''); }}
+          >{tab.label}<span>{tab.count}</span></button>
+        ))}
+      </div>
+      <div className="library-search">
+        <span aria-hidden="true">⌕</span>
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label={`Search ${tabs.find((tab) => tab.id === activeTab)?.label || 'Library'}`} placeholder="Search this library section…" />
+        {query && <button type="button" aria-label="Clear library search" onClick={() => setQuery('')}>×</button>}
+      </div>
+      <div className="collection-content library-panel" role="tabpanel" id={`library-panel-${activeTab}`} aria-labelledby={`library-tab-${activeTab}`}>
+        {activeTab === 'collections' && (
+          collections.length ? collections.map((collection) => (
             <div className="collection-card" key={collection.id}>
-              <div className="card-title-row"><div><h3>{collection.name}</h3><p>{collection.items.length} APIs</p></div><div className="button-row"><button type="button" className="text-button" onClick={() => { void exportCollection(collection.id, 'app'); }}>Export Reqzen</button><button type="button" className="text-button" onClick={() => { void exportCollection(collection.id, 'postman'); }}>Export Postman</button></div></div>
+              <div className="card-title-row"><div><h2>{collection.name}</h2><p>{collection.items.length} APIs</p></div>
+                <details className="library-item-actions">
+                  <summary aria-label={`Actions for ${collection.name}`}>•••</summary>
+                  <div className="library-item-actions-menu">
+                    <button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void exportCollection(collection.id, 'app'); }}>Export Reqzen</button>
+                    <button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void exportCollection(collection.id, 'postman'); }}>Export Postman</button>
+                    <div className="overflow-divider" />
+                    <button type="button" className="text-danger" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); setCollectionToDelete(collection); }}>Delete collection</button>
+                  </div>
+                </details>
+              </div>
               {collection.items.map((item) => {
-                const operation = operations.find((row) => row.operationId === item.operationId);
+                const operation = operationFor(item);
                 return <div key={item.operationId} className="saved-item"><button type="button" className="saved-item-main" onClick={() => operation && onOpen(operation)}><MethodBadge method={item.httpMethod} /><code>{item.pathTemplate}</code><span>{item.serviceName}</span><b>→</b></button><button type="button" className="icon-button remove-saved-button" aria-label={`Remove ${item.pathTemplate} from ${collection.name}`} onClick={() => onRemoveCollectionItem(collection.id, item)}>×</button></div>;
               })}
             </div>
-          )) : <EmptyState title="Start a collection" text="Group related APIs together for a repeatable workflow." action={<Button onClick={onCreate}>Create collection</Button>} />}
-        </section>
-        <section className="settings-card">
-          <div className="card-title-row"><div><h2>Saved requests</h2><p>Requests you created without a catalog.</p></div><Button onClick={onNewRequest}>＋ New request</Button></div>
-          {customRequests.length ? customRequests.map((item, index) => (
-            <div className="saved-item saved-request" key={String(item.id || index)}><MethodBadge method={String(item.method || 'GET')} /><span className="saved-request-name">{String(item.name || 'Request')}</span><code>{String(item.url || '')}</code></div>
-          )) : <EmptyState title="No saved requests" text="Create a standalone request and save it for future use." />}
-        </section>
-        {savedOperations.length > 0 && <p className="privacy-note">Exports contain API identities and request templates, not access tokens or environment values.</p>}
+          )) : <EmptyState title={query ? 'No matching collections' : 'Start a collection'} text={query ? 'Try another name, path, method, or service.' : 'Group related APIs together for a repeatable workflow.'} action={!query ? <Button onClick={onCreate}>Create collection</Button> : undefined} />
+        )}
+        {activeTab === 'favorites' && (
+          favorites.length ? <div className="saved-items">{favorites.map((item) => {
+            const operation = operationFor(item);
+            return <div key={`${item.httpMethod} ${item.serviceName} ${item.pathTemplate}`} className="saved-item"><button type="button" className="saved-item-main" disabled={!operation} onClick={() => operation && onOpen(operation)}><MethodBadge method={item.httpMethod} /><code>{item.pathTemplate}</code><span>{item.serviceName}</span><b>→</b></button><button type="button" className="icon-button remove-saved-button" aria-label={`Remove ${item.pathTemplate} from Favorites`} title="Remove from Favorites" onClick={() => onRemoveFavourite(item)}>×</button></div>;
+          })}</div> : <EmptyState title={query ? 'No matching favorites' : 'No favorites yet'} text={query ? 'Try a different path, method, or service.' : 'Open an API and select Add to Favorites for quick access.'} action={!query ? <Button onClick={onBrowseCatalog}>Browse APIs</Button> : undefined} />
+        )}
+        {activeTab === 'hidden-apis' && (
+          hiddenApis.length ? <div className="saved-items">{hiddenApis.map((item) => (
+            <div className="saved-item hidden-api-item" key={`${item.httpMethod} ${item.serviceName} ${item.contractVersion} ${item.pathTemplate}`}>
+              <MethodBadge method={item.httpMethod} />
+              <code>{item.pathTemplate}</code>
+              <span>{item.serviceName}</span>
+              <button type="button" className="text-button" onClick={() => onUnhideApi(item)} aria-label={`Remove ${item.pathTemplate} from hidden APIs`}>Unhide</button>
+            </div>
+          ))}</div> : <EmptyState title={query ? 'No matching hidden APIs' : 'No hidden APIs'} text={query ? 'Try a different path, method, or service.' : 'Hide an API from its request builder to remove it from your catalog. You can restore it here at any time.'} />
+        )}
+        {activeTab === 'saved-requests' && (
+          savedRequests.length ? savedRequests.map((item, index) => (
+            <div className="saved-item saved-request" key={String(item.id || index)}>
+              <button type="button" className="saved-item-main" onClick={() => onEditSavedRequest(item)}>
+                <MethodBadge method={String(item.method || 'GET')} /><span className="saved-request-name">{String(item.name || 'Request')}</span><code>{String(item.url || '')}</code><b>→</b>
+              </button>
+              <details className="library-item-actions saved-request-actions">
+                <summary aria-label={`Actions for ${String(item.name || 'request')}`}>•••</summary>
+                <div className="library-item-actions-menu">
+                  <button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); onEditSavedRequest(item); }}>Edit</button>
+                  <button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); onDuplicateSavedRequest(item); }}>Duplicate</button>
+                  <div className="overflow-divider" />
+                  <button type="button" className="text-danger" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); setSavedRequestToDelete(item); }}>Delete</button>
+                </div>
+              </details>
+            </div>
+          )) : <EmptyState title={query ? 'No matching saved requests' : 'No saved requests'} text={query ? 'Try another request name, method, or address.' : 'Create a standalone request and save it for future use.'} action={!query ? <Button onClick={onNewRequest}>New request</Button> : undefined} />
+        )}
+        {activeTab === 'collections' && library.collections.length > 0 && <p className="privacy-note">Exports contain API identities and request templates, not access tokens or environment values.</p>}
       </div>
+      {collectionToDelete && (
+        <Dialog
+          title="Delete this collection?"
+          detail={`“${collectionToDelete.name}” and all ${collectionToDelete.items.length} API${collectionToDelete.items.length === 1 ? '' : 's'} in it will be deleted. This cannot be undone. Favorites and catalog APIs will not be affected.`}
+          onClose={() => { if (!deleting) setCollectionToDelete(null); }}
+        >
+          <div className="dialog-actions">
+            <Button onClick={() => setCollectionToDelete(null)} disabled={deleting}>Cancel</Button>
+            <Button
+              variant="danger"
+              disabled={deleting}
+              onClick={() => {
+                setDeleting(true);
+                void onDeleteCollection(collectionToDelete.id)
+                  .then((deleted) => { if (deleted) setCollectionToDelete(null); })
+                  .finally(() => setDeleting(false));
+              }}
+            >{deleting ? 'Deleting…' : 'Delete collection'}</Button>
+          </div>
+        </Dialog>
+      )}
+      {savedRequestToDelete && (
+        <Dialog
+          title="Delete this saved request?"
+          detail={`“${String(savedRequestToDelete.name || 'This request')}” will be permanently removed from your Library.`}
+          onClose={() => { if (!deleting) setSavedRequestToDelete(null); }}
+        >
+          <div className="dialog-actions">
+            <Button disabled={deleting} onClick={() => setSavedRequestToDelete(null)}>Cancel</Button>
+            <Button variant="danger" disabled={deleting} onClick={() => {
+              setDeleting(true);
+              void onDeleteSavedRequest(savedRequestToDelete)
+                .then((deleted) => { if (deleted) setSavedRequestToDelete(null); })
+                .finally(() => setDeleting(false));
+            }}>{deleting ? 'Deleting…' : 'Delete request'}</Button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -4079,13 +4508,40 @@ function Settings({
     { id: 'api-search', title: 'API search', caption: 'Intent and entity hints', icon: '⌕' },
     { id: 'contracts', title: 'API contracts', caption: 'Incomplete contract approval', icon: '✓' },
     { id: 'environments', title: 'Environments', caption: 'Hosts and confirmations', icon: '◎' },
-    { id: 'variables', title: 'Variables', caption: 'Reusable values', icon: '⌗' },
     { id: 'tokens', title: 'Token types', caption: 'Authentication setups', icon: '◈' },
+    { id: 'variables', title: 'Variables', caption: 'Reusable values', icon: '⌗' },
     { id: 'ai', title: 'AI model and provider', caption: 'Optional assistance', icon: '✳' },
-    { id: 'documentation', title: 'Documentation', caption: 'Generated descriptions', icon: '▤' },
     { id: 'scan-rules', title: 'Scan rules', caption: 'Source annotations', icon: '⌘' },
+    { id: 'documentation', title: 'Documentation', caption: 'Generated descriptions', icon: '▤' },
     { id: 'privacy', title: 'Privacy and data', caption: 'Local data and safeguards', icon: '◇' },
   ];
+  const orderedNav = preferences.settingsOrder
+    .map((id) => nav.find((item) => item.id === id))
+    .filter((item): item is typeof nav[number] => Boolean(item));
+  const reorderSettings = (source: SettingsSection, target: SettingsSection) => {
+    if (source === target) return;
+    const next = [...preferences.settingsOrder];
+    const from = next.indexOf(source);
+    const to = next.indexOf(target);
+    if (from < 0 || to < 0) return;
+    next.splice(from, 1);
+    next.splice(to, 0, source);
+    onPreferences({ settingsOrder: next });
+  };
+  const moveSettings = (id: SettingsSection, offset: -1 | 1) => {
+    const index = preferences.settingsOrder.indexOf(id);
+    const target = preferences.settingsOrder[index + offset];
+    if (index >= 0 && target) reorderSettings(id, target);
+  };
+  const startSettingsDrag = (event: ReactDragEvent<HTMLButtonElement>, id: SettingsSection) => {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', id);
+  };
+  const dropSettingsItem = (event: ReactDragEvent<HTMLButtonElement>, target: SettingsSection) => {
+    event.preventDefault();
+    const source = event.dataTransfer.getData('text/plain') as SettingsSection;
+    if (preferences.settingsOrder.includes(source)) reorderSettings(source, target);
+  };
   const methodsRows = (environment: Environment) => {
     const environmentId = environment.environmentId || environment.id || '';
     const row = confirmations.find((item) => item.environmentId === environmentId);
@@ -4099,7 +4555,25 @@ function Settings({
       <div className="page-heading settings-heading"><div><p className="breadcrumb">WORKSPACE <span>/</span> SETTINGS</p><h1>Settings</h1><p className="page-description">Make Reqzen work the way you do.</p></div></div>
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
-          {nav.map((item) => <button key={item.id} className={section === item.id ? 'active' : ''} type="button" aria-current={section === item.id ? 'page' : undefined} onClick={() => onSection(item.id)}><span className="settings-nav-icon">{item.icon}</span><span><strong>{item.title}</strong><small>{item.caption}</small></span><span className="settings-chevron">›</span></button>)}
+          <p className="settings-nav-hint">Drag sections to reorder. Use Alt + ↑ or Alt + ↓ with the keyboard.</p>
+          {orderedNav.map((item) => <button
+            key={item.id}
+            className={section === item.id ? 'active' : ''}
+            type="button"
+            draggable
+            aria-current={section === item.id ? 'page' : undefined}
+            onClick={() => onSection(item.id)}
+            onDragStart={(event) => startSettingsDrag(event, item.id)}
+            onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; }}
+            onDrop={(event) => dropSettingsItem(event, item.id)}
+            onKeyDown={(event) => {
+              if (!event.altKey) return;
+              if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                moveSettings(item.id, event.key === 'ArrowUp' ? -1 : 1);
+              }
+            }}
+          ><span className="settings-drag-handle" aria-hidden="true">⠿</span><span className="settings-nav-icon">{item.icon}</span><span><strong>{item.title}</strong><small>{item.caption}</small></span><span className="settings-chevron">›</span></button>)}
         </nav>
         <div className="settings-content">
           {section === 'appearance' && (
