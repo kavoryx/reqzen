@@ -3796,20 +3796,35 @@ function RequestDialog({
   }, [body, headers, operation.httpMethod, parameters, requestUrl, values]);
   const [copyState, setCopyState] = useState<'idle' | 'response' | 'curl'>('idle');
   const [requestHeight, setRequestHeight] = useState<number | null>(null);
-  const resizeStart = useRef<{ pointerY: number; height: number } | null>(null);
+  const [requestBottom, setRequestBottom] = useState(0);
+  const resizeStart = useRef<{ pointerY: number; height: number; bottom: number; edge: 'top' | 'bottom' } | null>(null);
   const requestPanelRef = useRef<HTMLElement | null>(null);
   const maximumRequestHeight = () => Math.max(320, window.innerHeight - (window.desktop.platform === 'win' ? 64 : 16));
+  const minimumRequestHeight = () => Math.min(360, maximumRequestHeight());
+  const availableRequestHeight = () => maximumRequestHeight() - requestBottom;
   const resizeRequest = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!resizeStart.current) return;
-    const next = resizeStart.current.height + resizeStart.current.pointerY - event.clientY;
-    setRequestHeight(Math.min(maximumRequestHeight(), Math.max(360, next)));
+    const delta = event.clientY - resizeStart.current.pointerY;
+    if (resizeStart.current.edge === 'top') {
+      const next = resizeStart.current.height - delta;
+      setRequestHeight(Math.min(availableRequestHeight(), Math.max(minimumRequestHeight(), next)));
+      return;
+    }
+    const nextBottom = Math.min(
+      maximumRequestHeight() - minimumRequestHeight(),
+      Math.max(0, resizeStart.current.bottom - delta),
+    );
+    const appliedDelta = resizeStart.current.bottom - nextBottom;
+    setRequestBottom(nextBottom);
+    setRequestHeight(Math.min(maximumRequestHeight() - nextBottom,
+      Math.max(minimumRequestHeight(), resizeStart.current.height + appliedDelta)));
   };
-  const startRequestResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+  const startRequestResize = (event: ReactPointerEvent<HTMLDivElement>, edge: 'top' | 'bottom') => {
     event.preventDefault();
     const panel = requestPanelRef.current;
     if (!panel) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    resizeStart.current = { pointerY: event.clientY, height: panel.getBoundingClientRect().height };
+    resizeStart.current = { pointerY: event.clientY, height: panel.getBoundingClientRect().height, bottom: requestBottom, edge };
   };
   const copyText = async (value: string, kind: 'response' | 'curl') => {
     try {
@@ -3877,27 +3892,30 @@ function RequestDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="request-title"
-        style={requestHeight === null ? undefined : { height: `${requestHeight}px` }}
+        style={{
+          ...(requestHeight === null ? {} : { height: `${requestHeight}px` }),
+          ...(requestBottom > 0 ? { marginBottom: `${requestBottom}px` } : {}),
+        }}
       >
         <div
           className="request-height-resizer"
           role="separator"
           aria-label="Resize request builder height"
           aria-orientation="horizontal"
-          aria-valuemin={360}
-          aria-valuemax={maximumRequestHeight()}
+          aria-valuemin={minimumRequestHeight()}
+          aria-valuemax={availableRequestHeight()}
           aria-valuenow={requestHeight ?? Math.min(820, maximumRequestHeight())}
           tabIndex={0}
-          onPointerDown={startRequestResize}
+          onPointerDown={(event) => startRequestResize(event, 'top')}
           onPointerMove={resizeRequest}
           onPointerUp={() => { resizeStart.current = null; }}
           onPointerCancel={() => { resizeStart.current = null; }}
-          onDoubleClick={() => setRequestHeight(null)}
+          onDoubleClick={() => { setRequestHeight(null); setRequestBottom(0); }}
           onKeyDown={(event) => {
             if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
             event.preventDefault();
             const current = requestHeight ?? requestPanelRef.current?.getBoundingClientRect().height ?? 820;
-            setRequestHeight(Math.min(maximumRequestHeight(), Math.max(360, current + (event.key === 'ArrowUp' ? 32 : -32))));
+            setRequestHeight(Math.min(availableRequestHeight(), Math.max(minimumRequestHeight(), current + (event.key === 'ArrowUp' ? 32 : -32))));
           }}
         ><span aria-hidden="true" /></div>
         <header className="request-header">
@@ -4041,6 +4059,32 @@ function RequestDialog({
               ) : <div className="response-placeholder"><span className="response-placeholder-icon">↗</span><strong>Ready when you are</strong><p>Review the request, then select Send.</p></div>}
           </section>
         </div>
+        <div
+          className="request-height-resizer request-height-resizer-bottom"
+          role="separator"
+          aria-label="Resize request builder height from bottom"
+          aria-orientation="horizontal"
+          aria-valuemin={minimumRequestHeight()}
+          aria-valuemax={maximumRequestHeight() - requestBottom}
+          aria-valuenow={requestHeight ?? Math.min(820, maximumRequestHeight())}
+          tabIndex={0}
+          onPointerDown={(event) => startRequestResize(event, 'bottom')}
+          onPointerMove={resizeRequest}
+          onPointerUp={() => { resizeStart.current = null; }}
+          onPointerCancel={() => { resizeStart.current = null; }}
+          onDoubleClick={() => { setRequestHeight(null); setRequestBottom(0); }}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            const current = requestHeight ?? requestPanelRef.current?.getBoundingClientRect().height ?? 820;
+            const requestedDelta = event.key === 'ArrowDown' ? 32 : -32;
+            const nextBottom = Math.min(maximumRequestHeight() - minimumRequestHeight(), Math.max(0, requestBottom - requestedDelta));
+            const appliedDelta = requestBottom - nextBottom;
+            setRequestBottom(nextBottom);
+            setRequestHeight(Math.min(maximumRequestHeight() - nextBottom,
+              Math.max(minimumRequestHeight(), current + appliedDelta)));
+          }}
+        ><span aria-hidden="true" /></div>
       </section>
     </div>
   );

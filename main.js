@@ -233,7 +233,7 @@ function createWindow() {
     width: 1280,
     height: 860,
     minWidth: 1024,
-    minHeight: 700,
+    minHeight: 520,
     icon: path.join(__dirname, 'build', 'icon.png'),
     title: 'Reqzen',
     backgroundColor: darkChrome ? '#171B22' : '#F6F7F9',
