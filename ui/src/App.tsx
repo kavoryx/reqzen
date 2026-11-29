@@ -928,8 +928,37 @@ function OperationCustomFields({ operation, definitions, onSave }: {
   </details>;
 }
 
+function useDismissDetailsMenus() {
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      document.querySelectorAll<HTMLDetailsElement>('.request-action-menu[open], .library-item-actions[open]')
+        .forEach((menu) => {
+          if (!menu.contains(target)) menu.open = false;
+        });
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const menus = document.querySelectorAll<HTMLDetailsElement>('.request-action-menu[open], .library-item-actions[open]');
+      if (!menus.length) return;
+      const firstSummary = menus[0].querySelector('summary');
+      menus.forEach((menu) => { menu.open = false; });
+      firstSummary?.focus();
+      event.stopPropagation();
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
+}
+
 function App() {
   const desktop = window.desktop;
+  useDismissDetailsMenus();
   const platform: Platform = desktop.platform;
   const [view, setView] = useState<View>('home');
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('appearance');
@@ -2911,8 +2940,6 @@ function App() {
           body={requestBody}
           onBody={setRequestBody}
           response={response}
-          acceptIncomplete={acceptIncomplete}
-          onAcceptIncomplete={setAcceptIncomplete}
           sendShortcut={shortcut(platform, preferences.shortcuts.send)}
           busy={busy}
           isFavourite={!!isFavourite}
@@ -3673,8 +3700,6 @@ function RequestDialog({
   body,
   onBody,
   response,
-  acceptIncomplete,
-  onAcceptIncomplete,
   busy,
   isFavourite,
   collections,
@@ -3707,8 +3732,6 @@ function RequestDialog({
   body: string;
   onBody: (body: string) => void;
   response: Record<string, unknown> | null;
-  acceptIncomplete: boolean;
-  onAcceptIncomplete: (accept: boolean) => void;
   busy: boolean;
   isFavourite: boolean;
   collections: Library['collections'];
@@ -3772,6 +3795,22 @@ function RequestDialog({
     return lines.join(' \\\n');
   }, [body, headers, operation.httpMethod, parameters, requestUrl, values]);
   const [copyState, setCopyState] = useState<'idle' | 'response' | 'curl'>('idle');
+  const [requestHeight, setRequestHeight] = useState<number | null>(null);
+  const resizeStart = useRef<{ pointerY: number; height: number } | null>(null);
+  const requestPanelRef = useRef<HTMLElement | null>(null);
+  const maximumRequestHeight = () => Math.max(320, window.innerHeight - (window.desktop.platform === 'win' ? 64 : 16));
+  const resizeRequest = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!resizeStart.current) return;
+    const next = resizeStart.current.height + resizeStart.current.pointerY - event.clientY;
+    setRequestHeight(Math.min(maximumRequestHeight(), Math.max(360, next)));
+  };
+  const startRequestResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const panel = requestPanelRef.current;
+    if (!panel) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeStart.current = { pointerY: event.clientY, height: panel.getBoundingClientRect().height };
+  };
   const copyText = async (value: string, kind: 'response' | 'curl') => {
     try {
       await navigator.clipboard.writeText(value);
@@ -3832,7 +3871,35 @@ function RequestDialog({
     <div className="request-scrim" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <section className="request-panel" role="dialog" aria-modal="true" aria-labelledby="request-title">
+      <section
+        ref={requestPanelRef}
+        className="request-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="request-title"
+        style={requestHeight === null ? undefined : { height: `${requestHeight}px` }}
+      >
+        <div
+          className="request-height-resizer"
+          role="separator"
+          aria-label="Resize request builder height"
+          aria-orientation="horizontal"
+          aria-valuemin={360}
+          aria-valuemax={maximumRequestHeight()}
+          aria-valuenow={requestHeight ?? Math.min(820, maximumRequestHeight())}
+          tabIndex={0}
+          onPointerDown={startRequestResize}
+          onPointerMove={resizeRequest}
+          onPointerUp={() => { resizeStart.current = null; }}
+          onPointerCancel={() => { resizeStart.current = null; }}
+          onDoubleClick={() => setRequestHeight(null)}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            const current = requestHeight ?? requestPanelRef.current?.getBoundingClientRect().height ?? 820;
+            setRequestHeight(Math.min(maximumRequestHeight(), Math.max(360, current + (event.key === 'ArrowUp' ? 32 : -32))));
+          }}
+        ><span aria-hidden="true" /></div>
         <header className="request-header">
           <div><p className="breadcrumb">CATALOG <span>/</span> {operation.serviceName.toUpperCase()}</p><h2 id="request-title">Request builder</h2></div>
           <button className="request-close-button" type="button" aria-label="Close request" onClick={onClose}>
@@ -3943,9 +4010,6 @@ function RequestDialog({
               <textarea rows={3} value={headers} onChange={(event) => onHeaders(event.target.value)} placeholder="Accept: application/json" />
             </Field>
             {bodyMethod && <Field label="Request body (JSON or text)"><textarea rows={6} value={body} onChange={(event) => onBody(event.target.value)} placeholder='{"example": true}' /></Field>}
-            {operation.schemaComplete === false && (
-              <label className="check-row incomplete-check"><input type="checkbox" checked={acceptIncomplete} onChange={(event) => onAcceptIncomplete(event.target.checked)} /><span><strong>Accept incomplete API contract</strong><small>Reqzen will still check the request destination and environment before sending.</small></span></label>
-            )}
             {collections.length > 0 && (
               <Field label="Add to collection"><select value="" onChange={(event) => { if (event.target.value) onAddToCollection(event.target.value); }}>
                 <option value="">Choose a collection</option>{collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
