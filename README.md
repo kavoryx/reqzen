@@ -1,4 +1,4 @@
-# <img src="website/reqzen-mark.svg" alt="Reqzen logo" width="56" align="middle"> Reqzen — AI API Explorer, Desktop API Client
+# <img src="website/reqzen-mark.svg" alt="Reqzen logo" width="80" align="middle"> Reqzen — AI API Explorer, Desktop API Client
 
 Reqzen is a local-first, AI-assisted API explorer and REST API client for developers. Scan supported Java, JavaScript/TypeScript, and Python API projects—or OpenAPI 3 definitions in GitHub repositories—into a searchable API catalog, then inspect endpoints, prepare requests, and send them only after review.
 

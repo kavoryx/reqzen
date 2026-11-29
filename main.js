@@ -1621,6 +1621,9 @@ ipcMain.handle('customRequests:delete', (_event, id) => {
 });
 
 app.whenReady().then(() => {
+  if (process.platform === 'darwin' && app.dock) {
+    app.dock.setIcon(path.join(__dirname, 'build', 'icon.png'));
+  }
   libraryFile = path.join(app.getPath('userData'), 'library.json');
   customFile = path.join(app.getPath('userData'), 'custom-requests.json');
   preferencesFile = path.join(app.getPath('userData'), 'preferences.json');
