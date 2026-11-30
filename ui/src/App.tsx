@@ -22,7 +22,7 @@ const defaultSettingsOrder: SettingsSection[] = [
 
 interface ApiParameter {
   name: string;
-  in: 'path' | 'query' | 'header';
+  in: string;
   required?: boolean;
   description?: string;
   schema?: { type?: string; enum?: unknown[] };
@@ -122,6 +122,7 @@ interface Preferences {
   shortcuts: Record<ShortcutAction, string>;
   acceptAllIncompleteContracts: boolean;
   acceptedIncompleteServices: string[];
+  showHeaderParameters: boolean;
   apiSearch: {
     instructions: string;
   };
@@ -182,6 +183,7 @@ const defaultPreferences: Preferences = {
   },
   acceptAllIncompleteContracts: false,
   acceptedIncompleteServices: [],
+  showHeaderParameters: false,
   apiSearch: {
     instructions: DEFAULT_SEARCH_INSTRUCTIONS,
   },
@@ -464,6 +466,11 @@ function operationParameters(operation: Operation): ApiParameter[] {
   ];
   return values.filter((parameter, index) => values.findIndex((other) =>
     other.name === parameter.name && other.in === parameter.in) === index);
+}
+
+function requestBuilderParameters(operation: Operation, showHeaderParameters: boolean): ApiParameter[] {
+  return operationParameters(operation).filter((parameter) =>
+    parameter.in === 'path' || parameter.in === 'query' || (showHeaderParameters && parameter.in === 'header'));
 }
 
 function libraryItem(operation: Operation): LibraryItem {
@@ -1222,6 +1229,7 @@ function App() {
           shortcuts,
           acceptAllIncompleteContracts: saved.acceptAllIncompleteContracts === true,
           acceptedIncompleteServices: arrayOf<string>(saved.acceptedIncompleteServices),
+          showHeaderParameters: saved.showHeaderParameters === true,
           apiSearch: {
             instructions: typeof savedSearch.instructions === 'string'
               ? savedSearch.instructions
@@ -1601,7 +1609,7 @@ function App() {
     const requestEnvironment = environments.find((environment) =>
       (environment.id || environment.environmentId) === requestEnvironmentId);
     const environmentName = requestEnvironment?.name || '';
-    const params = operationParameters(selectedOperation);
+    const params = requestBuilderParameters(selectedOperation, preferences.showHeaderParameters);
     const missing = params.find((parameter) => parameter.required && !requestValues[parameter.name]?.trim());
     if (missing) {
       notify(`Enter a value for the required ${missing.in} parameter “${missing.name}”.`, 'error');
@@ -1655,7 +1663,7 @@ function App() {
       return;
     }
     await runOperation(selectedOperation, url, headers, body, environmentName, '', acceptIncomplete, requestToken);
-  }, [acceptIncomplete, desktop, environments, notify, requestBody, requestEnvironmentId, requestHeaders, requestToken, requestValues, runOperation, selectedOperation]);
+  }, [acceptIncomplete, desktop, environments, notify, preferences.showHeaderParameters, requestBody, requestEnvironmentId, requestHeaders, requestToken, requestValues, runOperation, selectedOperation]);
 
   useEffect(() => {
     requestSendRef.current = () => { void sendSelectedRequest(); };
@@ -2013,7 +2021,7 @@ function App() {
     setRequestDocument(document);
     setRequestValues(requestValuesFromDocument(
       document,
-      operationParameters(operation).map((parameter) => parameter.name),
+      requestBuilderParameters(operation, preferences.showHeaderParameters).map((parameter) => parameter.name),
     ));
     setRequestHeaders('');
     setRequestBody('');
@@ -2024,7 +2032,7 @@ function App() {
 
   const applyRequestDocument = async () => {
     if (!selectedOperation) return;
-    const parameters = operationParameters(selectedOperation);
+    const parameters = requestBuilderParameters(selectedOperation, preferences.showHeaderParameters);
     const parameterNames = parameters.map((parameter) => parameter.name);
     const localValues = requestValuesFromDocument(requestDocument, parameterNames);
     setRequestValues((current) => ({ ...current, ...localValues }));
@@ -2930,7 +2938,7 @@ function App() {
               current,
               requestDocument,
               document,
-              operationParameters(selectedOperation).map((parameter) => parameter.name),
+              requestBuilderParameters(selectedOperation, preferences.showHeaderParameters).map((parameter) => parameter.name),
             ));
           }}
           onApplyRequestDocument={() => { void applyRequestDocument(); }}
@@ -2939,6 +2947,7 @@ function App() {
           onHeaders={setRequestHeaders}
           body={requestBody}
           onBody={setRequestBody}
+          showHeaderParameters={preferences.showHeaderParameters}
           response={response}
           sendShortcut={shortcut(platform, preferences.shortcuts.send)}
           busy={busy}
@@ -3699,6 +3708,7 @@ function RequestDialog({
   onHeaders,
   body,
   onBody,
+  showHeaderParameters,
   response,
   busy,
   isFavourite,
@@ -3731,6 +3741,7 @@ function RequestDialog({
   onHeaders: (headers: string) => void;
   body: string;
   onBody: (body: string) => void;
+  showHeaderParameters: boolean;
   response: Record<string, unknown> | null;
   busy: boolean;
   isFavourite: boolean;
@@ -3751,7 +3762,8 @@ function RequestDialog({
   const [generatingToken, setGeneratingToken] = useState(false);
   const [tokenStatus, setTokenStatus] = useState('');
   const [responseView, setResponseView] = useState<'raw' | 'json' | 'xml'>('raw');
-  const parameters = operationParameters(operation);
+  const [requestBodyFormat, setRequestBodyFormat] = useState<'raw' | 'json' | 'xml'>('raw');
+  const parameters = requestBuilderParameters(operation, showHeaderParameters);
   const bodyMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(operation.httpMethod);
   const requestUrl = routeUrl(operation, environment, Object.fromEntries(parameters.filter((parameter) =>
     parameter.in === 'path').map((parameter) => [parameter.name, values[parameter.name] || `{${parameter.name}}`])));
@@ -3768,6 +3780,15 @@ function RequestDialog({
     }
   }, [response]);
   const formattedXml = useMemo(() => rawResponse.trim().startsWith('<') ? prettyXml(rawResponse) : null, [rawResponse]);
+  const formattedRequestJson = useMemo(() => {
+    if (!body.trim()) return null;
+    try {
+      return JSON.stringify(JSON.parse(body), null, 2);
+    } catch {
+      return null;
+    }
+  }, [body]);
+  const formattedRequestXml = useMemo(() => body.trim().startsWith('<') ? prettyXml(body) : null, [body]);
   useEffect(() => {
     setResponseView(formattedJson !== null ? 'json' : formattedXml !== null ? 'xml' : 'raw');
   }, [formattedJson, formattedXml]);
@@ -4027,7 +4048,51 @@ function RequestDialog({
             <Field label="Additional headers" hint="One header per line, in Name: value format.">
               <textarea rows={3} value={headers} onChange={(event) => onHeaders(event.target.value)} placeholder="Accept: application/json" />
             </Field>
-            {bodyMethod && <Field label="Request body (JSON or text)"><textarea rows={6} value={body} onChange={(event) => onBody(event.target.value)} placeholder='{"example": true}' /></Field>}
+            {bodyMethod && (
+              <div className="field request-body-field">
+                <div className="request-body-label">
+                  <span>Request body (JSON, XML, or text)</span>
+                  <div className="segmented-control compact-segments" role="group" aria-label="Request body format">
+                    <button type="button" className={requestBodyFormat === 'raw' ? 'selected' : ''} onClick={() => {
+                      if (requestBodyFormat === 'json' && formattedRequestJson !== null) {
+                        onBody(JSON.stringify(JSON.parse(body)));
+                      } else if (requestBodyFormat === 'xml' && formattedRequestXml !== null) {
+                        onBody(body.replace(/>\s+</g, '><').trim());
+                      }
+                      setRequestBodyFormat('raw');
+                    }}>Raw</button>
+                    <button
+                      type="button"
+                      className={requestBodyFormat === 'json' ? 'selected' : ''}
+                      disabled={formattedRequestJson === null}
+                      onClick={() => {
+                        if (formattedRequestJson !== null) onBody(formattedRequestJson);
+                        setRequestBodyFormat('json');
+                      }}
+                    >JSON pretty</button>
+                    <button
+                      type="button"
+                      className={requestBodyFormat === 'xml' ? 'selected' : ''}
+                      disabled={formattedRequestXml === null}
+                      onClick={() => {
+                        if (formattedRequestXml !== null) onBody(formattedRequestXml);
+                        setRequestBodyFormat('xml');
+                      }}
+                    >XML pretty</button>
+                  </div>
+                </div>
+                <textarea
+                  rows={6}
+                  spellCheck={false}
+                  value={body}
+                  onChange={(event) => {
+                    setRequestBodyFormat('raw');
+                    onBody(event.target.value);
+                  }}
+                  placeholder='{"example": true}'
+                />
+              </div>
+            )}
             {collections.length > 0 && (
               <Field label="Add to collection"><select value="" onChange={(event) => { if (event.target.value) onAddToCollection(event.target.value); }}>
                 <option value="">Choose a collection</option>{collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
@@ -4680,43 +4745,56 @@ function Settings({
             </section>
           )}
           {section === 'contracts' && (
-            <section className="settings-card">
-              <div className="card-title-row"><div><h2>Incomplete API contracts</h2><p>Approve all services at once, or choose only the services you trust.</p></div></div>
-              <label className="check-row contract-all-row">
-                <input
-                  type="checkbox"
-                  checked={preferences.acceptAllIncompleteContracts}
-                  onChange={(event) => onPreferences({
-                    acceptAllIncompleteContracts: event.target.checked,
-                    acceptedIncompleteServices: event.target.checked ? [] : preferences.acceptedIncompleteServices,
+            <>
+              <section className="settings-card">
+                <div className="card-title-row"><div><h2>Request Builder parameters</h2><p>Path and query parameters are always available. Header and body parameters stay disabled by default.</p></div></div>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={preferences.showHeaderParameters}
+                    onChange={(event) => onPreferences({ showHeaderParameters: event.target.checked })}
+                  />
+                  <span><strong>Show header parameters</strong><small>Enable declared header inputs in the Request Builder. Request-body parameters remain hidden; edit the body directly instead.</small></span>
+                </label>
+              </section>
+              <section className="settings-card">
+                <div className="card-title-row"><div><h2>Incomplete API contracts</h2><p>Approve all services at once, or choose only the services you trust.</p></div></div>
+                <label className="check-row contract-all-row">
+                  <input
+                    type="checkbox"
+                    checked={preferences.acceptAllIncompleteContracts}
+                    onChange={(event) => onPreferences({
+                      acceptAllIncompleteContracts: event.target.checked,
+                      acceptedIncompleteServices: event.target.checked ? [] : preferences.acceptedIncompleteServices,
+                    })}
+                  />
+                  <span><strong>Approve incomplete contracts for all APIs</strong><small>This approval still verifies enabled environments, required parameters, and request destinations.</small></span>
+                </label>
+                <div className="contract-service-list">
+                  {services.map((service) => {
+                    const incompleteCount = incompleteOperations.filter((operation) =>
+                      operation.serviceId === service.serviceId || operation.serviceName === service.name).length;
+                    const key = service.serviceId || service.name;
+                    return (
+                      <label className="contract-service-row" key={key}>
+                        <input
+                          type="checkbox"
+                          disabled={preferences.acceptAllIncompleteContracts}
+                          checked={preferences.acceptAllIncompleteContracts || preferences.acceptedIncompleteServices.includes(key)}
+                          onChange={(event) => onPreferences({
+                            acceptedIncompleteServices: event.target.checked
+                              ? [...new Set([...preferences.acceptedIncompleteServices, key])]
+                              : preferences.acceptedIncompleteServices.filter((value) => value !== key),
+                          })}
+                        />
+                        <span><strong>{service.name}</strong><small>{incompleteCount ? `${incompleteCount} API${incompleteCount === 1 ? '' : 's'} with an incomplete contract` : 'Contract complete'}</small></span>
+                      </label>
+                    );
                   })}
-                />
-                <span><strong>Approve incomplete contracts for all APIs</strong><small>This approval still verifies enabled environments, required parameters, and request destinations.</small></span>
-              </label>
-              <div className="contract-service-list">
-                {services.map((service) => {
-                  const incompleteCount = incompleteOperations.filter((operation) =>
-                    operation.serviceId === service.serviceId || operation.serviceName === service.name).length;
-                  const key = service.serviceId || service.name;
-                  return (
-                    <label className="contract-service-row" key={key}>
-                      <input
-                        type="checkbox"
-                        disabled={preferences.acceptAllIncompleteContracts}
-                        checked={preferences.acceptAllIncompleteContracts || preferences.acceptedIncompleteServices.includes(key)}
-                        onChange={(event) => onPreferences({
-                          acceptedIncompleteServices: event.target.checked
-                            ? [...new Set([...preferences.acceptedIncompleteServices, key])]
-                            : preferences.acceptedIncompleteServices.filter((value) => value !== key),
-                        })}
-                      />
-                      <span><strong>{service.name}</strong><small>{incompleteCount ? `${incompleteCount} API${incompleteCount === 1 ? '' : 's'} with an incomplete contract` : 'Contract complete'}</small></span>
-                    </label>
-                  );
-                })}
-                {services.length === 0 && <EmptyState title="No services loaded" text="Open or scan an API catalog to manage service approvals." />}
-              </div>
-            </section>
+                  {services.length === 0 && <EmptyState title="No services loaded" text="Open or scan an API catalog to manage service approvals." />}
+                </div>
+              </section>
+            </>
           )}
           {section === 'environments' && (
             <>

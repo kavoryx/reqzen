@@ -744,6 +744,9 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .auto-grow-textarea { overflow-y: auto; transition: height 120ms ease-out; }
 .request-document-actions { display: flex; align-items: center; gap: 10px; margin: -3px 0 13px; }
 .request-document-actions small { color: var(--muted); font-size: 9px; line-height: 1.4; }
+.request-body-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.request-body-label > span { color: var(--muted); font-size: 10px; font-weight: 650; }
+.request-body-field textarea { font-family: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace; line-height: 1.5; }
 .ai-workflow-settings { margin: 4px 0 17px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .ai-workflow-settings .card-title-row { margin-bottom: 8px; }
 .response-status { border-radius: 5px; padding: 5px 7px; font-size: 9px; font-weight: 750; }
