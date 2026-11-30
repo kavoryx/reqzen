@@ -6,7 +6,7 @@ const path = require('path');
 const prefs = require('../lib/preferences');
 
 test('unknown values fall back to the defaults', () => {
-  assert.deepEqual(prefs.sanitize({ mode: 'neon', palette: 'teal' }), { mode: 'system', palette: 'teal', wrapText: false, columnWidths: null, textScale: 100, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], apiSearch: prefs.SEARCH_DEFAULTS, settingsOrder: prefs.SETTINGS_SECTIONS });
+  assert.deepEqual(prefs.sanitize({ mode: 'neon', palette: 'teal' }), { mode: 'system', palette: 'teal', wrapText: false, columnWidths: null, textScale: 100, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], showHeaderParameters: false, apiSearch: prefs.SEARCH_DEFAULTS, settingsOrder: prefs.SETTINGS_SECTIONS });
   assert.deepEqual(prefs.sanitize(null), prefs.DEFAULTS);
 });
 
@@ -17,7 +17,7 @@ test('a missing or damaged file loads as the defaults, and a saved choice round-
   fs.writeFileSync(file, '{oops');
   assert.deepEqual(prefs.load(file), prefs.DEFAULTS);
   prefs.save(file, { mode: 'dark', palette: 'violet', textScale: 130 });
-  assert.deepEqual(prefs.load(file), { mode: 'dark', palette: 'violet', wrapText: false, columnWidths: null, textScale: 130, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], apiSearch: prefs.SEARCH_DEFAULTS, settingsOrder: prefs.SETTINGS_SECTIONS });
+  assert.deepEqual(prefs.load(file), { mode: 'dark', palette: 'violet', wrapText: false, columnWidths: null, textScale: 130, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], showHeaderParameters: false, apiSearch: prefs.SEARCH_DEFAULTS, settingsOrder: prefs.SETTINGS_SECTIONS });
 });
 
 test('text size accepts only supported increments and bounds', () => {
@@ -38,6 +38,12 @@ test('shortcut and contract approval preferences are sanitized', () => {
     shortcuts: { command: 'Ctrl+Shift+P', send: 'Ctrl+Ctrl+Enter', find: 'totally-invalid' },
     acceptAllIncompleteContracts: true,
     acceptedIncompleteServices: ['Orders', '', 'Orders', 3],
+  });
+
+  test('header parameter visibility is disabled unless explicitly enabled', () => {
+    assert.equal(prefs.sanitize({}).showHeaderParameters, false);
+    assert.equal(prefs.sanitize({ showHeaderParameters: true }).showHeaderParameters, true);
+    assert.equal(prefs.sanitize({ showHeaderParameters: 'true' }).showHeaderParameters, false);
   });
   assert.equal(value.shortcuts.command, 'Ctrl+Shift+P');
   assert.equal(value.shortcuts.send, prefs.SHORTCUTS.send);
