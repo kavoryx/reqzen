@@ -11,7 +11,7 @@ const { checkRun, scrubToken } = require('./lib/runPolicy');
 const { platformWindowOptions } = require('./lib/windowOptions');
 const aiRedaction = require('./lib/aiRedaction');
 const aiFeatures = require('./lib/aiFeatures');
-const { send } = require('./lib/httpRun');
+const { send, requestHeaders } = require('./lib/httpRun');
 const confirmations = require('./lib/confirmations');
 const githubScan = require('./lib/githubScan');
 const scanRules = require('./lib/scanRules');
@@ -621,7 +621,7 @@ ipcMain.handle('request:run', async (_event, run) => {
   }
   const started = Date.now();
   try {
-    const sentHeaders = run.noAuth === true ? { ...run.headers } : { ...run.headers, Authorization: `Bearer ${run.token}` };
+    const sentHeaders = requestHeaders(run.headers, run.token, run.noAuth);
     const res = await send({ method: run.method, url: run.url, headers: sentHeaders, body: run.body });
     const headers = Object.fromEntries(Object.entries(res.headers).map(([k, v]) => [k, scrubToken(v, run.token)]));
     return {

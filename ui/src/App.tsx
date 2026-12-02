@@ -123,6 +123,7 @@ interface Preferences {
   acceptAllIncompleteContracts: boolean;
   acceptedIncompleteServices: string[];
   showHeaderParameters: boolean;
+  useAccessTokenByDefault: boolean;
   apiSearch: {
     instructions: string;
   };
@@ -184,6 +185,7 @@ const defaultPreferences: Preferences = {
   acceptAllIncompleteContracts: false,
   acceptedIncompleteServices: [],
   showHeaderParameters: false,
+  useAccessTokenByDefault: false,
   apiSearch: {
     instructions: DEFAULT_SEARCH_INSTRUCTIONS,
   },
@@ -1022,6 +1024,7 @@ function App() {
     body: string | null;
     environmentName: string;
     token: string;
+    useAccessToken: boolean;
     acceptIncomplete: boolean;
     required: boolean;
   } | null>(null);
@@ -1032,6 +1035,7 @@ function App() {
   const [globalTokenStatus, setGlobalTokenStatus] = useState('');
   const [requestEnvironmentId, setRequestEnvironmentId] = useState('');
   const [requestToken, setRequestToken] = useState('');
+  const [requestUseAccessToken, setRequestUseAccessToken] = useState(defaultPreferences.useAccessTokenByDefault);
   const [response, setResponse] = useState<Record<string, unknown> | null>(null);
   const [requestDocument, setRequestDocument] = useState('');
   const [requestValues, setRequestValues] = useState<Record<string, string>>({});
@@ -1230,6 +1234,7 @@ function App() {
           acceptAllIncompleteContracts: saved.acceptAllIncompleteContracts === true,
           acceptedIncompleteServices: arrayOf<string>(saved.acceptedIncompleteServices),
           showHeaderParameters: saved.showHeaderParameters === true,
+          useAccessTokenByDefault: saved.useAccessTokenByDefault === true,
           apiSearch: {
             instructions: typeof savedSearch.instructions === 'string'
               ? savedSearch.instructions
@@ -1571,6 +1576,7 @@ function App() {
     confirmedName = '',
     accept = false,
     requestToken = '',
+    useAccessToken = true,
   ) => {
     setBusy(true);
     setResponse(null);
@@ -1585,6 +1591,7 @@ function App() {
         confirmWrite: false,
         acceptIncomplete: accept,
         token: requestToken,
+        noAuth: !useAccessToken,
         operation,
       }));
       setResponse(result);
@@ -1609,6 +1616,7 @@ function App() {
     const requestEnvironment = environments.find((environment) =>
       (environment.id || environment.environmentId) === requestEnvironmentId);
     const environmentName = requestEnvironment?.name || '';
+    const effectiveRequestToken = requestUseAccessToken ? requestToken : '';
     const params = requestBuilderParameters(selectedOperation, preferences.showHeaderParameters);
     const missing = params.find((parameter) => parameter.required && !requestValues[parameter.name]?.trim());
     if (missing) {
@@ -1617,7 +1625,7 @@ function App() {
     }
     const pathValues = Object.fromEntries(params.filter((parameter) => parameter.in === 'path')
       .map((parameter) => [parameter.name, requestValues[parameter.name] || '']));
-    let url = applyAccessToken(routeUrl(selectedOperation, requestEnvironment, pathValues), requestToken);
+    let url = applyAccessToken(routeUrl(selectedOperation, requestEnvironment, pathValues), effectiveRequestToken);
     const query = new URLSearchParams();
     for (const parameter of params.filter((item) => item.in === 'query')) {
       const value = requestValues[parameter.name] || '';
@@ -1628,14 +1636,14 @@ function App() {
     const headers: Record<string, string> = {};
     for (const parameter of params.filter((item) => item.in === 'header')) {
       const value = requestValues[parameter.name] || '';
-      if (value) headers[parameter.name] = applyAccessToken(value, requestToken);
+      if (value) headers[parameter.name] = applyAccessToken(value, effectiveRequestToken);
     }
     for (const line of requestHeaders.split(/\r?\n/)) {
       const separator = line.indexOf(':');
-      if (separator > 0) headers[line.slice(0, separator).trim()] = applyAccessToken(line.slice(separator + 1).trim(), requestToken);
+      if (separator > 0) headers[line.slice(0, separator).trim()] = applyAccessToken(line.slice(separator + 1).trim(), effectiveRequestToken);
     }
     const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(selectedOperation.httpMethod)
-      ? applyAccessToken(requestBody, requestToken) || null
+      ? applyAccessToken(requestBody, effectiveRequestToken) || null
       : null;
     if (!requestEnvironment || !environmentName) {
       notify('Choose an enabled environment before sending a request.', 'error');
@@ -1652,7 +1660,8 @@ function App() {
           headers,
           body,
           environmentName,
-          token: requestToken,
+          token: effectiveRequestToken,
+          useAccessToken: requestUseAccessToken,
           acceptIncomplete: contractNeedsConfirmation || acceptIncomplete,
           required: confirmation.required,
         });
@@ -1662,8 +1671,8 @@ function App() {
       notify(`Could not check the environment confirmation settings: ${errorMessage(error)}`, 'error');
       return;
     }
-    await runOperation(selectedOperation, url, headers, body, environmentName, '', acceptIncomplete, requestToken);
-  }, [acceptIncomplete, desktop, environments, notify, preferences.showHeaderParameters, requestBody, requestEnvironmentId, requestHeaders, requestToken, requestValues, runOperation, selectedOperation]);
+    await runOperation(selectedOperation, url, headers, body, environmentName, '', acceptIncomplete, effectiveRequestToken, requestUseAccessToken);
+  }, [acceptIncomplete, desktop, environments, notify, preferences.showHeaderParameters, requestBody, requestEnvironmentId, requestHeaders, requestToken, requestUseAccessToken, requestValues, runOperation, selectedOperation]);
 
   useEffect(() => {
     requestSendRef.current = () => { void sendSelectedRequest(); };
@@ -2017,6 +2026,7 @@ function App() {
     setSelectedOperation(operation);
     setRequestEnvironmentId(activeEnvironmentId);
     setRequestToken(token);
+    setRequestUseAccessToken(preferences.useAccessTokenByDefault);
     const document = search.trim();
     setRequestDocument(document);
     setRequestValues(requestValuesFromDocument(
@@ -2929,6 +2939,8 @@ function App() {
           }}
           token={requestToken}
           onToken={setRequestToken}
+          useAccessToken={requestUseAccessToken}
+          onUseAccessToken={setRequestUseAccessToken}
           values={requestValues}
           onValues={setRequestValues}
           requestDocument={requestDocument}
@@ -3094,7 +3106,7 @@ function App() {
                 const prompt = confirmationPrompt;
                 setConfirmationPrompt(null);
                 void runOperation(prompt.operation, prompt.url, prompt.headers, prompt.body, prompt.environmentName,
-                  prompt.required ? confirmText : '', prompt.acceptIncomplete, prompt.token);
+                  prompt.required ? confirmText : '', prompt.acceptIncomplete, prompt.token, prompt.useAccessToken);
                 setConfirmText('');
               }}
             >Review and send</Button>
@@ -3698,6 +3710,8 @@ function RequestDialog({
   onEnvironment,
   token,
   onToken,
+  useAccessToken,
+  onUseAccessToken,
   values,
   onValues,
   requestDocument,
@@ -3731,6 +3745,8 @@ function RequestDialog({
   onEnvironment: (id: string) => void;
   token: string;
   onToken: (token: string) => void;
+  useAccessToken: boolean;
+  onUseAccessToken: (use: boolean) => void;
   values: Record<string, string>;
   onValues: (values: Record<string, string>) => void;
   requestDocument: string;
@@ -3802,7 +3818,7 @@ function RequestDialog({
     }
     const urlWithQuery = `${requestUrl}${query.size > 0 ? `${requestUrl.includes('?') ? '&' : '?'}${query.toString()}` : ''}`;
     const lines = [`curl -X ${operation.httpMethod} ${shellQuote(urlWithQuery)}`];
-    lines.push(`  -H 'Authorization: Bearer <TOKEN>'`);
+    if (useAccessToken) lines.push(`  -H 'Authorization: Bearer <TOKEN>'`);
     for (const [name, value] of Object.entries(Object.fromEntries(headers.split(/\r?\n/).map((line) => {
       const separator = line.indexOf(':');
       return separator > 0 ? [line.slice(0, separator).trim(), line.slice(separator + 1).trim()] as const : null;
@@ -3814,7 +3830,7 @@ function RequestDialog({
     }
     if (body.trim()) lines.push(`  --data-raw ${shellQuote(body)}`);
     return lines.join(' \\\n');
-  }, [body, headers, operation.httpMethod, parameters, requestUrl, values]);
+  }, [body, headers, operation.httpMethod, parameters, requestUrl, useAccessToken, values]);
   const [copyState, setCopyState] = useState<'idle' | 'response' | 'curl'>('idle');
   const [requestHeight, setRequestHeight] = useState<number | null>(null);
   const [requestBottom, setRequestBottom] = useState(0);
@@ -3857,6 +3873,7 @@ function RequestDialog({
     }
   };
   const generateToken = async () => {
+    if (!useAccessToken) return;
     const tokenType = tokenTypes.find((item) => item.id === selectedTokenTypeId);
     if (!tokenType) return;
     if (!environment) {
@@ -4030,19 +4047,25 @@ function RequestDialog({
             ))}
             <div className="token-generator">
               <div className="token-generator-head">
-                <div><strong>Access token</strong><small>Started from the workspace token. Changes and generated tokens stay in this request only.</small></div>
+                <div><strong>Authentication</strong><small>Choose whether this request sends a bearer access token. The server decides whether authentication is required.</small></div>
               </div>
               <div className="token-generator-controls">
-                <select aria-label="Token type" value={selectedTokenTypeId} onChange={(event) => setSelectedTokenTypeId(event.target.value)} disabled={tokenTypes.length === 0}>
+                <select aria-label="Authentication" value={useAccessToken ? 'bearer' : 'none'} onChange={(event) => onUseAccessToken(event.target.value === 'bearer')}>
+                  <option value="none">No Access Token</option>
+                  <option value="bearer">Access Token (Bearer)</option>
+                </select>
+                <select aria-label="Token type" value={selectedTokenTypeId} onChange={(event) => setSelectedTokenTypeId(event.target.value)} disabled={!useAccessToken || tokenTypes.length === 0}>
                   <option value="">Choose token type</option>
                   {tokenTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </select>
-                <Button type="button" onClick={() => { void generateToken(); }} disabled={!selectedTokenTypeId || !environment || generatingToken}>{generatingToken ? 'Generating…' : 'Generate token'}</Button>
+                <Button type="button" onClick={() => { void generateToken(); }} disabled={!useAccessToken || !selectedTokenTypeId || !environment || generatingToken}>{generatingToken ? 'Generating…' : 'Generate token'}</Button>
               </div>
-              <div className="token-input-row">
-                <input type="password" aria-label="Access token" spellCheck={false} value={token} onChange={(event) => onToken(event.target.value)} autoComplete="off" placeholder="Generated or pasted access token" />
-                <Button type="button" onClick={() => { void copyToken(); }} disabled={!token}>Copy</Button>
-              </div>
+              {useAccessToken ? (
+                <div className="token-input-row">
+                  <input type="password" aria-label="Access token" spellCheck={false} value={token} onChange={(event) => onToken(event.target.value)} autoComplete="off" placeholder="Generated or pasted access token" />
+                  <Button type="button" onClick={() => { void copyToken(); }} disabled={!token}>Copy</Button>
+                </div>
+              ) : <small className="token-status">No Authorization header will be added by Reqzen.</small>}
               {tokenStatus && <small className={tokenStatus.toLowerCase().includes('successfully') || tokenStatus.toLowerCase().includes('copied') ? 'token-status success' : 'token-status'}>{tokenStatus}</small>}
             </div>
             <Field label="Additional headers" hint="One header per line, in Name: value format.">
@@ -4818,6 +4841,14 @@ function Settings({
           {section === 'tokens' && (
             <section className="settings-card">
               <div className="card-title-row"><div><h2>Token types</h2><p>Reusable access-token setup for API environments.</p></div><Button variant="primary" onClick={onAddToken}>＋ Add token type</Button></div>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={preferences.useAccessTokenByDefault}
+                  onChange={(event) => onPreferences({ useAccessTokenByDefault: event.target.checked })}
+                />
+                <span><strong>Use access token by default</strong><small>New requests start with bearer access-token authentication. Leave disabled to let servers handle anonymous requests.</small></span>
+              </label>
               {tokenTypes.length ? <div className="token-list">{tokenTypes.map((token) => (
                 <div className="token-card" key={token.id}>
                   <span className="environment-avatar">{token.name.slice(0, 1).toUpperCase()}</span>
