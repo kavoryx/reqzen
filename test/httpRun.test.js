@@ -1,7 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
-const { send } = require('../lib/httpRun');
+const { send, requestHeaders } = require('../lib/httpRun');
+
+test('adds bearer auth only when access-token auth is selected', () => {
+  assert.deepEqual(requestHeaders({ Accept: 'application/json' }, 'secret', false), {
+    Accept: 'application/json',
+    Authorization: 'Bearer secret',
+  });
+  assert.deepEqual(requestHeaders({ Accept: 'application/json' }, '', true), {
+    Accept: 'application/json',
+  });
+  assert.deepEqual(requestHeaders({ Authorization: 'Basic abc' }, 'ignored', true), {
+    Authorization: 'Basic abc',
+  });
+});
 
 test('sends HTTP requests to local development servers', async (t) => {
   const server = http.createServer((_req, res) => {
