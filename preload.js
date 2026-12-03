@@ -10,6 +10,11 @@ contextBridge.exposeInMainWorld('desktop', {
   saveSnapshotCustomFields: (input) => ipcRenderer.invoke('snapshot:saveCustomFields', input),
   lastSnapshot: () => ipcRenderer.invoke('snapshot:last'),
   runRequest: (run) => ipcRenderer.invoke('request:run', run),
+  listRequestHistory: (input) => ipcRenderer.invoke('history:list', input),
+  getRequestHistory: (id) => ipcRenderer.invoke('history:get', id),
+  pinRequestHistory: (input) => ipcRenderer.invoke('history:pin', input),
+  deleteRequestHistory: (id) => ipcRenderer.invoke('history:delete', id),
+  clearRequestHistory: (input) => ipcRenderer.invoke('history:clear', input),
   modelStatus: () => ipcRenderer.invoke('model:status'),
   listModels: (input) => ipcRenderer.invoke('model:list', input),
   onModelSettingsChanged: (callback) => {

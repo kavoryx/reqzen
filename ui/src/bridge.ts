@@ -9,6 +9,11 @@ export interface DesktopBridge {
   saveSnapshotCustomFields: (input: Record<string, unknown>) => Promise<unknown>;
   lastSnapshot: () => Promise<{ id: string; name: string; text: string } | { problem: string } | null>;
   runRequest: (run: Record<string, unknown>) => Promise<unknown>;
+  listRequestHistory: (input: Record<string, unknown>) => Promise<unknown>;
+  getRequestHistory: (id: string) => Promise<unknown>;
+  pinRequestHistory: (input: Record<string, unknown>) => Promise<unknown>;
+  deleteRequestHistory: (id: string) => Promise<unknown>;
+  clearRequestHistory: (input?: Record<string, unknown>) => Promise<unknown>;
   listEnvironments: () => Promise<unknown>;
   saveEnvironment: (input: Record<string, unknown>) => Promise<unknown>;
   deleteEnvironment: (id: string) => Promise<unknown>;

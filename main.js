@@ -37,6 +37,7 @@ const tokenFetch = require('./lib/tokenFetch');
 const tokenTypes = require('./lib/tokenTypes');
 const customRequests = require('./lib/customRequests');
 const preferences = require('./lib/preferences');
+const requestHistory = require('./lib/requestHistory');
 
 // The user's own environments, kept in the app's data folder on this computer. Set once the app is ready.
 let envFile = null;
@@ -47,7 +48,10 @@ let payloadsFile = null;
 let libraryFile = null;
 let customFile = null;
 let preferencesFile = null;
+let historyFile = null;
+let historyStore = null;
 const savedCustomRequests = () => (customFile ? customRequests.load(customFile) : []);
+const savedPreferences = () => (preferencesFile ? preferences.load(preferencesFile) : { ...preferences.DEFAULTS });
 let tokenSourcesFile = null;
 let confirmationsFile = null;
 let githubCacheDir = null;
@@ -613,18 +617,48 @@ ipcMain.handle('request:run', async (_event, run) => {
   aiRedaction.registerSensitiveValues(run);
   aiRedaction.registerSecret(run && run.token, 1);
   const operation = run && run.operation ? run.operation : null;
+  const historyInput = (result, outcome) => ({
+    workspaceId: activeSnapshotId,
+    environmentName: run && run.environmentName,
+    operation: {
+      operationId: operation && operation.operationId,
+      method: run && run.method,
+      path: operation && operation.pathTemplate,
+      summary: operation && operation.summary,
+    },
+    request: {
+      method: run && run.method,
+      url: run && run.url,
+      headers: run && run.headers,
+      body: run && run.body,
+    },
+    response: {
+      status: result.status,
+      headers: result.headers,
+      body: typeof result.body === 'string' ? result.body : result.body == null ? '' : JSON.stringify(result.body),
+      durationMs: result.durationMs,
+      sizeBytes: typeof result.body === 'string' ? Buffer.byteLength(result.body, 'utf8') : Buffer.byteLength(JSON.stringify(result.body ?? ''), 'utf8'),
+      problems: result.problems,
+    },
+    outcome,
+  });
+  const rememberRun = (result, outcome) => {
+    if (!historyStore) return result;
+    const entry = historyStore.add(historyInput(result, outcome), aiRedaction.redact);
+    return { ...result, historyId: entry.id };
+  };
   const envForRun = currentView().environments.find((e) => e.name === (run && run.environmentName));
   const confirmRequired = envForRun ? confirmations.requiredFor(savedConfirmations(), envForRun, run && run.method) : true;
   const { problems, production } = checkRun(currentView(), { ...run, confirmRequired }, operation);
   if (problems.length > 0) {
-    return { ok: false, problems };
+    return rememberRun({ ok: false, problems, status: null, durationMs: 0, headers: {}, body: '' }, 'validation-error');
   }
   const started = Date.now();
   try {
     const sentHeaders = requestHeaders(run.headers, run.token, run.noAuth);
     const res = await send({ method: run.method, url: run.url, headers: sentHeaders, body: run.body });
     const headers = Object.fromEntries(Object.entries(res.headers).map(([k, v]) => [k, scrubToken(v, run.token)]));
-    return {
+    const result = {
       ok: true,
       production,
       status: res.status,
@@ -632,9 +666,44 @@ ipcMain.handle('request:run', async (_event, run) => {
       headers,
       body: scrubToken(res.body, run.token),
     };
+    return rememberRun(result, res.status >= 200 && res.status < 300 ? 'success' : 'http-error');
   } catch (e) {
-    return { ok: false, problems: [e instanceof Error ? e.message : 'The request failed.'] };
+    return rememberRun({
+      ok: false,
+      problems: [e instanceof Error ? e.message : 'The request failed.'],
+      status: null,
+      durationMs: Date.now() - started,
+      headers: {},
+      body: '',
+    }, 'network-error');
   }
+});
+
+ipcMain.handle('history:list', (_event, input) => ({
+  entries: historyStore ? historyStore.list(input) : [],
+}));
+
+ipcMain.handle('history:get', (_event, id) => ({
+  entry: historyStore && typeof id === 'string' ? historyStore.get(id) : null,
+}));
+
+ipcMain.handle('history:pin', (_event, input) => {
+  if (!historyStore || !input || typeof input.id !== 'string') return { ok: false, problems: ['Choose a history entry.'] };
+  const entry = historyStore.setPinned(input.id, input.pinned === true);
+  return entry ? { ok: true, entry } : { ok: false, problems: ['That history entry no longer exists.'] };
+});
+
+ipcMain.handle('history:delete', (_event, id) => {
+  if (!historyStore || typeof id !== 'string') return { ok: false, problems: ['Choose a history entry.'] };
+  historyStore.remove(id);
+  return { ok: true };
+});
+
+ipcMain.handle('history:clear', (_event, input) => {
+  if (!historyStore) return { ok: false, problems: ['The app is not ready yet.'] };
+  historyStore.clear(typeof input?.workspaceId === 'string' ? input.workspaceId : '',
+    typeof input?.operationId === 'string' ? input.operationId : '');
+  return { ok: true };
 });
 
 // AI settings apply to search, request planning, and documentation. API keys are held only for this session.
@@ -1594,7 +1663,9 @@ ipcMain.handle('preferences:get', () => ({ preferences: preferencesFile ? prefer
 
 ipcMain.handle('preferences:save', (_event, input) => {
   if (!preferencesFile) return { ok: false, problems: ['The app is not ready yet.'] };
-  return { ok: true, preferences: preferences.save(preferencesFile, input && input.preferences) };
+  const saved = preferences.save(preferencesFile, input && input.preferences);
+  historyStore?.setOptions(saved.requestHistory);
+  return { ok: true, preferences: saved };
 });
 
 // Requests built by hand (or from curl) for APIs outside the imported contract.
@@ -1627,6 +1698,8 @@ app.whenReady().then(() => {
   libraryFile = path.join(app.getPath('userData'), 'library.json');
   customFile = path.join(app.getPath('userData'), 'custom-requests.json');
   preferencesFile = path.join(app.getPath('userData'), 'preferences.json');
+  historyFile = path.join(app.getPath('userData'), 'request-history', 'history-v1.json');
+  historyStore = requestHistory.createStore(historyFile, savedPreferences().requestHistory);
   tokenSourcesFile = path.join(app.getPath('userData'), 'token-sources.json');
   confirmationsFile = path.join(app.getPath('userData'), 'confirmations.json');
   githubCacheDir = path.join(app.getPath('userData'), 'github-scans');
