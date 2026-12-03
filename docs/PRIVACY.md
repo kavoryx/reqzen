@@ -1,6 +1,6 @@
 # Reqzen Desktop Privacy Policy
 
-Last updated: 2026-11-16
+Last updated: 2026-12-03
 
 This policy describes what Reqzen stores and sends when you use it. Reqzen is a desktop application: it does not require a Reqzen account, provide a hosted workspace, or sync your workspace to a service operated by the project.
 
@@ -10,12 +10,15 @@ The app stores data in its per-user application data folder. Depending on the fe
 
 - The last API snapshot and cached scan reports.
 - Environment names and addresses, service address overrides, variables, payloads, collections, favourites, custom requests, and display preferences.
+- Redacted request and response history, when local request history is enabled.
 - Token type settings, AI provider names and connection addresses, generated API descriptions, scan rules, and GitHub scan caches.
 - Repository files for GitHub projects you choose to clone and keep.
 
 These files are not encrypted by Reqzen. In particular, token type settings and variables may contain credentials or other sensitive values. Protect your operating-system account and avoid saving secrets on a shared computer.
 
 Access tokens entered for API requests and AI provider API keys are held in memory while the app is open. AI provider keys are not saved to disk and must be entered again after restarting the app. Token type configuration is saved locally and may include credentials. A workspace export can include token values only if you explicitly select that option; review exported files before sharing them.
+
+Request history records only data returned after credential redaction at the Electron boundary. Authorization and cookie headers are replaced, registered secrets are removed from request and response text, and history files use per-user permissions. In **Settings → Privacy and data**, you can choose session-only storage, adjust retention, or clear all history. Session-only history is not restored after the app closes. Pinned entries are retained until unpinned or explicitly deleted.
 
 Uninstalling the app may leave its per-user data behind. To remove the app's local data, close the app and delete its existing **API Explorer** data folder: `%APPDATA%\API Explorer` on Windows or `~/Library/Application Support/API Explorer` on macOS. The folder name is retained for compatibility. Also delete any exported files or kept repository clones you no longer want.
 

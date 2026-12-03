@@ -127,6 +127,11 @@ interface Preferences {
   apiSearch: {
     instructions: string;
   };
+  requestHistory: {
+    mode: 'local' | 'session';
+    retentionDays: number;
+    maxEntries: number;
+  };
   settingsOrder: SettingsSection[];
 }
 
@@ -136,6 +141,38 @@ interface WorkspaceSnapshot {
   createdAt?: string;
   operationCount: number;
   serviceCount: number;
+}
+
+interface RequestHistoryEntry {
+  id: string;
+  workspaceId: string;
+  operationId: string;
+  operation: {
+    operationId: string;
+    method: string;
+    path: string;
+    summary: string;
+  };
+  createdAt: string;
+  environmentName: string;
+  request?: {
+    method: string;
+    url: string;
+    headers: Record<string, string>;
+    body: string | null;
+  };
+  response?: {
+    status: number | null;
+    headers: Record<string, string>;
+    body: string | null;
+    durationMs: number | null;
+    sizeBytes: number;
+    problems: string[];
+  };
+  requestMethod?: string;
+  requestUrl?: string;
+  outcome: 'success' | 'http-error' | 'network-error' | 'validation-error';
+  pinned: boolean;
 }
 
 interface TokenType {
@@ -188,6 +225,11 @@ const defaultPreferences: Preferences = {
   useAccessTokenByDefault: true,
   apiSearch: {
     instructions: DEFAULT_SEARCH_INSTRUCTIONS,
+  },
+  requestHistory: {
+    mode: 'local',
+    retentionDays: 30,
+    maxEntries: 2000,
   },
   settingsOrder: [...defaultSettingsOrder],
 };
@@ -339,6 +381,33 @@ function prettyXml(value: string): string | null {
     if (/^<[^!?/][^>]*[^/]?>$/.test(token) && !/^<[^>]+>.*<\/[^>]+>$/.test(token)) depth += 1;
     return line;
   }).join('\n');
+}
+
+function jsonProperties(value: unknown, prefix = ''): Array<{ path: string; value: unknown }> {
+  if (value === null || typeof value !== 'object') return prefix ? [{ path: prefix, value }] : [];
+  return Object.entries(value as Record<string, unknown>).flatMap(([key, child]) => {
+    const next = prefix ? `${prefix}.${key}` : key;
+    return child !== null && typeof child === 'object' ? jsonProperties(child, next) : [{ path: next, value: child }];
+  });
+}
+
+function setJsonProperty(body: string, path: string, value: unknown): string | null {
+  try {
+    const document = JSON.parse(body);
+    const keys = path.split('.').filter(Boolean);
+    if (keys.length === 0) return null;
+    let cursor = document;
+    for (const key of keys.slice(0, -1)) {
+      if (!cursor || typeof cursor !== 'object' || Array.isArray(cursor)) return null;
+      if (!(key in cursor)) cursor[key] = {};
+      cursor = cursor[key];
+    }
+    if (!cursor || typeof cursor !== 'object' || Array.isArray(cursor)) return null;
+    cursor[keys[keys.length - 1]] = value;
+    return JSON.stringify(document, null, 2);
+  } catch {
+    return null;
+  }
 }
 
 function isOperation(value: unknown): value is Operation {
@@ -1216,6 +1285,7 @@ function App() {
         const textScale = typeof saved.textScale === 'number' && Number.isInteger(saved.textScale) && saved.textScale >= 80 && saved.textScale <= 150 && saved.textScale % 10 === 0 ? saved.textScale : 100;
         const savedShortcuts = record(saved.shortcuts);
         const savedSearch = record(saved.apiSearch);
+        const savedHistory = record(saved.requestHistory);
         const shortcuts = Object.fromEntries(Object.entries(defaultPreferences.shortcuts).map(([action, fallback]) =>
           [action, typeof savedShortcuts[action] === 'string' ? String(savedShortcuts[action]) : fallback])) as Record<ShortcutAction, string>;
         const savedSettingsOrder = arrayOf<string>(saved.settingsOrder);
@@ -1241,6 +1311,15 @@ function App() {
             instructions: typeof savedSearch.instructions === 'string'
               ? savedSearch.instructions
               : defaultPreferences.apiSearch.instructions,
+          },
+          requestHistory: {
+            mode: savedHistory.mode === 'session' ? 'session' : 'local',
+            retentionDays: typeof savedHistory.retentionDays === 'number' && savedHistory.retentionDays >= 1
+              ? savedHistory.retentionDays
+              : defaultPreferences.requestHistory.retentionDays,
+            maxEntries: typeof savedHistory.maxEntries === 'number' && savedHistory.maxEntries >= 10
+              ? savedHistory.maxEntries
+              : defaultPreferences.requestHistory.maxEntries,
           },
           settingsOrder,
         });
@@ -1581,7 +1660,6 @@ function App() {
     useAccessToken = true,
   ) => {
     setBusy(true);
-    setResponse(null);
     try {
       const result = record(await desktop.runRequest({
         method: operation.httpMethod,
@@ -2930,6 +3008,7 @@ function App() {
       {selectedOperation && (
         <RequestDialog
           operation={selectedOperation}
+          workspaceId={activeSnapshotId}
           tokenTypes={tokenTypes}
           environments={environments}
           activeEnvironmentId={requestEnvironmentId}
@@ -3706,6 +3785,7 @@ function Catalog({
 
 function RequestDialog({
   operation,
+  workspaceId,
   tokenTypes,
   environments,
   activeEnvironmentId,
@@ -3741,6 +3821,7 @@ function RequestDialog({
   sendShortcut,
 }: {
   operation: Operation;
+  workspaceId: string;
   tokenTypes: TokenType[];
   environments: Environment[];
   activeEnvironmentId: string;
@@ -3781,22 +3862,40 @@ function RequestDialog({
   const [tokenStatus, setTokenStatus] = useState('');
   const [responseView, setResponseView] = useState<'raw' | 'json' | 'xml'>('raw');
   const [requestBodyFormat, setRequestBodyFormat] = useState<'raw' | 'json' | 'xml'>('raw');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyScope, setHistoryScope] = useState<'request' | 'workspace'>('request');
+  const [historyEntries, setHistoryEntries] = useState<RequestHistoryEntry[]>([]);
+  const [selectedHistory, setSelectedHistory] = useState<RequestHistoryEntry | null>(null);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [valueToUse, setValueToUse] = useState<{ path: string; value: unknown } | null>(null);
   const parameters = requestBuilderParameters(operation, showHeaderParameters);
   const bodyMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(operation.httpMethod);
   const requestUrl = routeUrl(operation, environment, Object.fromEntries(parameters.filter((parameter) =>
     parameter.in === 'path').map((parameter) => [parameter.name, values[parameter.name] || `{${parameter.name}}`])));
-  const resultProblems = arrayOf<string>(response?.problems);
-  const rawResponse = response
-    ? typeof response.body === 'string' ? response.body : JSON.stringify(response.body ?? response, null, 2)
+  const displayedResult = selectedHistory?.response || response;
+  const resultProblems = arrayOf<string>(displayedResult?.problems);
+  const rawResponse = displayedResult
+    ? typeof displayedResult.body === 'string' ? displayedResult.body : JSON.stringify(displayedResult.body ?? displayedResult, null, 2)
     : '';
   const formattedJson = useMemo(() => {
-    if (!response) return null;
+    if (!displayedResult) return null;
     try {
-      return JSON.stringify(typeof response.body === 'string' ? JSON.parse(response.body) : response.body ?? response, null, 2);
+      return JSON.stringify(typeof displayedResult.body === 'string'
+        ? JSON.parse(displayedResult.body)
+        : displayedResult.body ?? displayedResult, null, 2);
     } catch {
       return null;
     }
-  }, [response]);
+  }, [displayedResult]);
+  const responseProperties = useMemo(() => {
+    if (formattedJson === null) return [];
+    try {
+      return jsonProperties(JSON.parse(formattedJson));
+    } catch {
+      return [];
+    }
+  }, [formattedJson]);
   const formattedXml = useMemo(() => rawResponse.trim().startsWith('<') ? prettyXml(rawResponse) : null, [rawResponse]);
   const formattedRequestJson = useMemo(() => {
     if (!body.trim()) return null;
@@ -3813,6 +3912,66 @@ function RequestDialog({
   const displayedResponse = responseView === 'json' ? formattedJson || rawResponse
     : responseView === 'xml' ? formattedXml || rawResponse
       : rawResponse;
+  const refreshHistory = useCallback(async () => {
+    setHistoryBusy(true);
+    setHistoryError('');
+    try {
+      const result = record(await window.desktop.listRequestHistory({
+        workspaceId,
+        operationId: historyScope === 'request' ? operation.operationId : '',
+        limit: 200,
+      }));
+      setHistoryEntries(arrayOf<RequestHistoryEntry>(result.entries));
+    } catch (error) {
+      setHistoryError(errorMessage(error));
+    } finally {
+      setHistoryBusy(false);
+    }
+  }, [historyScope, operation.operationId, workspaceId]);
+  useEffect(() => {
+    void refreshHistory();
+  }, [refreshHistory, response?.historyId]);
+  useEffect(() => {
+    if (response?.historyId) setSelectedHistory(null);
+  }, [response?.historyId]);
+  useEffect(() => {
+    if (!historyOpen) setSelectedHistory(null);
+  }, [historyOpen]);
+  const selectHistory = async (id: string) => {
+    setHistoryError('');
+    try {
+      const result = record(await window.desktop.getRequestHistory(id));
+      const entry = record(result.entry);
+      setSelectedHistory(Object.keys(entry).length > 0 ? entry as unknown as RequestHistoryEntry : null);
+    } catch (error) {
+      setSelectedHistory(null);
+      setHistoryError(errorMessage(error));
+    }
+  };
+  const pinHistory = async () => {
+    if (!selectedHistory) return;
+    try {
+      const result = record(await window.desktop.pinRequestHistory({ id: selectedHistory.id, pinned: !selectedHistory.pinned }));
+      const problem = resultError(result);
+      if (problem) throw new Error(problem);
+      await refreshHistory();
+      await selectHistory(selectedHistory.id);
+    } catch (error) {
+      setHistoryError(errorMessage(error));
+    }
+  };
+  const deleteHistory = async () => {
+    if (!selectedHistory) return;
+    try {
+      const result = record(await window.desktop.deleteRequestHistory(selectedHistory.id));
+      const problem = resultError(result);
+      if (problem) throw new Error(problem);
+      setSelectedHistory(null);
+      await refreshHistory();
+    } catch (error) {
+      setHistoryError(errorMessage(error));
+    }
+  };
   const curlCommand = useMemo(() => {
     const query = new URLSearchParams();
     for (const parameter of parameters.filter((item) => item.in === 'query' && values[item.name])) {
@@ -4125,9 +4284,53 @@ function RequestDialog({
             )}
           </section>
           <section className="response-section" aria-live="polite">
-            <div className="request-section-head"><div><h3>Response</h3><p>Results are redacted before they are shown.</p></div>{response && typeof response.status === 'number' && <span className={`response-status ${response.status >= 200 && response.status < 300 ? 'ok' : 'bad'}`}>{response.status} {response.status >= 200 && response.status < 300 ? 'OK' : 'Error'}</span>}</div>
-            {busy ? <div className="response-placeholder"><span className="spinner" />Waiting for the server…</div>
-              : response ? (
+            <div className="request-section-head response-section-title">
+              <div>
+                <h3>{selectedHistory ? 'Historical response' : 'Response'}</h3>
+                <p>{selectedHistory ? `${selectedHistory.operation.method} ${selectedHistory.operation.path} · ${new Date(selectedHistory.createdAt).toLocaleString()}` : 'Results are redacted before they are shown.'}</p>
+              </div>
+              <div className="response-heading-actions">
+                {displayedResult && typeof displayedResult.status === 'number' && <span className={`response-status ${displayedResult.status >= 200 && displayedResult.status < 300 ? 'ok' : 'bad'}`}>{displayedResult.status} {displayedResult.status >= 200 && displayedResult.status < 300 ? 'OK' : 'Error'}</span>}
+                <Button type="button" onClick={() => setHistoryOpen((open) => !open)} aria-expanded={historyOpen}>History{historyEntries.length > 0 ? ` · ${historyEntries.length}` : ''}</Button>
+              </div>
+            </div>
+            {historyOpen && (
+              <div className="request-history-panel">
+                <div className="request-history-toolbar">
+                  <div className="segmented-control compact-segments" role="group" aria-label="History scope">
+                    <button type="button" className={historyScope === 'request' ? 'selected' : ''} onClick={() => { setHistoryScope('request'); setSelectedHistory(null); }}>This API</button>
+                    <button type="button" className={historyScope === 'workspace' ? 'selected' : ''} onClick={() => { setHistoryScope('workspace'); setSelectedHistory(null); }}>Workspace</button>
+                  </div>
+                  <button type="button" className="text-button" onClick={() => { void refreshHistory(); }} disabled={historyBusy}>{historyBusy ? 'Refreshing…' : 'Refresh'}</button>
+                </div>
+                <div className="request-history-list" role="list" aria-label="Request history">
+                  {selectedHistory && <button type="button" className="history-current-button" onClick={() => setSelectedHistory(null)}><span>←</span> Back to current response</button>}
+                  {historyEntries.length === 0 ? <div className="history-empty">No saved runs yet.</div> : historyEntries.map((entry) => {
+                    const status = entry.response?.status;
+                    const statusClass = status && status >= 200 && status < 300 ? 'ok' : 'bad';
+                    return (
+                      <button
+                        type="button"
+                        role="listitem"
+                        className={`history-row ${selectedHistory?.id === entry.id ? 'selected' : ''}`}
+                        key={entry.id}
+                        onClick={() => { void selectHistory(entry.id); }}
+                      >
+                        <span className={`history-status ${statusClass}`}>{status ?? 'Error'}</span>
+                        <span className="history-row-copy">
+                          <strong>{entry.operation.method} {entry.operation.path || entry.operation.summary || 'Request'}</strong>
+                          <small>{new Date(entry.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {entry.response?.durationMs ?? 0} ms{entry.environmentName ? ` · ${entry.environmentName}` : ''}</small>
+                        </span>
+                        {entry.pinned && <span title="Pinned" aria-label="Pinned">◆</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+                {historyError && <p className="history-error" role="alert">{historyError}</p>}
+              </div>
+            )}
+            {busy && <div className="response-running-banner"><span className="spinner" />Waiting for the server… Previous results remain below.</div>}
+            {displayedResult ? (
                 <div className="response-result">
                   {resultProblems.length > 0 && <div className="problem-list">{resultProblems.map((problem) => <p key={problem}>{problem}</p>)}</div>}
                   <div className="response-toolbar">
@@ -4138,15 +4341,45 @@ function RequestDialog({
                     </div>
                     <Button type="button" onClick={() => { void copyText(displayedResponse, 'response'); }}>{copyState === 'response' ? 'Copied' : 'Copy response'}</Button>
                   </div>
-                  {typeof response.durationMs === 'number' && <p className="response-meta">{response.durationMs} ms</p>}
+                  {typeof displayedResult.durationMs === 'number' && <p className="response-meta">{displayedResult.durationMs} ms{typeof displayedResult.sizeBytes === 'number' ? ` · ${displayedResult.sizeBytes.toLocaleString()} bytes` : ''}</p>}
                   <pre className="response-body">{displayedResponse}</pre>
-                  <div className="curl-copy-panel">
-                    <div><strong>cURL command</strong><small>Token values are represented as &lt;TOKEN&gt; for safety.</small></div>
-                    <Button type="button" onClick={() => { void copyText(curlCommand, 'curl'); }}>{copyState === 'curl' ? 'Copied' : 'Copy cURL'}</Button>
-                  </div>
-                  <pre className="curl-preview">{curlCommand}</pre>
+                  {responseProperties.length > 0 && (
+                    <details className="response-properties">
+                      <summary>Reuse a response value</summary>
+                      <div className="response-property-list">
+                        {responseProperties.map((property) => (
+                          <div className="response-property-row" key={property.path}>
+                            <code>{property.path}</code>
+                            <span title={String(property.value)}>{String(property.value)}</span>
+                            <button type="button" className="text-button" onClick={() => setValueToUse(property)}>Use</button>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                  {selectedHistory && (
+                    <div className="history-actions">
+                      <Button type="button" onClick={() => { void pinHistory(); }}>{selectedHistory.pinned ? 'Unpin' : 'Pin'}</Button>
+                      <Button type="button" variant="danger" onClick={() => { void deleteHistory(); }}>Delete</Button>
+                    </div>
+                  )}
+                  {selectedHistory?.request ? (
+                    <details className="stored-request-details">
+                      <summary>Stored request</summary>
+                      <pre>{JSON.stringify(selectedHistory.request, null, 2)}</pre>
+                    </details>
+                  ) : (
+                    <>
+                      <div className="curl-copy-panel">
+                        <div><strong>cURL command</strong><small>Token values are represented as &lt;TOKEN&gt; for safety.</small></div>
+                        <Button type="button" onClick={() => { void copyText(curlCommand, 'curl'); }}>{copyState === 'curl' ? 'Copied' : 'Copy cURL'}</Button>
+                      </div>
+                      <pre className="curl-preview">{curlCommand}</pre>
+                    </>
+                  )}
                 </div>
-              ) : <div className="response-placeholder"><span className="response-placeholder-icon">↗</span><strong>Ready when you are</strong><p>Review the request, then select Send.</p></div>}
+              ) : busy ? <div className="response-placeholder"><span className="spinner" />Waiting for the server…</div>
+                : <div className="response-placeholder"><span className="response-placeholder-icon">↗</span><strong>Ready when you are</strong><p>Review the request, then select Send.</p></div>}
           </section>
         </div>
         <div
@@ -4175,6 +4408,110 @@ function RequestDialog({
               Math.max(minimumRequestHeight(), current + appliedDelta)));
           }}
         ><span aria-hidden="true" /></div>
+      </section>
+      {valueToUse && (
+        <UseResponseValueDialog
+          sourcePath={valueToUse.path}
+          value={valueToUse.value}
+          parameters={parameters.map((parameter) => parameter.name)}
+          allowBody={bodyMethod}
+          body={body}
+          headers={headers}
+          onValues={onValues}
+          values={values}
+          onBody={onBody}
+          onHeaders={onHeaders}
+          onClose={() => setValueToUse(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function UseResponseValueDialog({
+  sourcePath,
+  value,
+  parameters,
+  allowBody,
+  body,
+  headers,
+  values,
+  onValues,
+  onBody,
+  onHeaders,
+  onClose,
+}: {
+  sourcePath: string;
+  value: unknown;
+  parameters: string[];
+  allowBody: boolean;
+  body: string;
+  headers: string;
+  values: Record<string, string>;
+  onValues: (values: Record<string, string>) => void;
+  onBody: (body: string) => void;
+  onHeaders: (headers: string) => void;
+  onClose: () => void;
+}) {
+  const [target, setTarget] = useState<'parameter' | 'header' | 'body'>(parameters.length > 0 ? 'parameter' : allowBody ? 'body' : 'header');
+  const [parameterName, setParameterName] = useState(parameters[0] || '');
+  const [headerName, setHeaderName] = useState('');
+  const [bodyPath, setBodyPath] = useState(sourcePath.split('.').pop() || sourcePath);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const printable = typeof value === 'string' ? value : JSON.stringify(value);
+  const bodyPreview = target === 'body' ? setJsonProperty(body.trim() || '{}', bodyPath, value) : null;
+  const canApply = target === 'parameter' ? !!parameterName : target === 'header' ? !!headerName.trim() : bodyPreview !== null;
+  useEffect(() => {
+    dialogRef.current?.querySelector<HTMLElement>('select, input, button')?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', closeOnEscape, true);
+    return () => window.removeEventListener('keydown', closeOnEscape, true);
+  }, [onClose]);
+  const apply = () => {
+    if (target === 'parameter' && parameterName) {
+      onValues({ ...values, [parameterName]: printable });
+    } else if (target === 'header' && headerName.trim()) {
+      const next = headers.split(/\r?\n/).filter((line) => {
+        const separator = line.indexOf(':');
+        return separator <= 0 || line.slice(0, separator).trim().toLowerCase() !== headerName.trim().toLowerCase();
+      });
+      next.push(`${headerName.trim()}: ${printable}`);
+      onHeaders(next.join('\n'));
+    } else if (target === 'body' && bodyPreview !== null) {
+      onBody(bodyPreview);
+    }
+    onClose();
+  };
+  return (
+    <div className="response-value-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section ref={dialogRef} className="response-value-dialog" role="dialog" aria-modal="true" aria-labelledby="response-value-title">
+        <div className="request-section-head">
+          <div><h3 id="response-value-title">Use response value</h3><p>{sourcePath}</p></div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Close">×</button>
+        </div>
+        <div className="response-value-source"><span>Value</span><code>{printable}</code></div>
+        <Field label="Insert into">
+          <select value={target} onChange={(event) => setTarget(event.target.value as typeof target)}>
+            <option value="parameter" disabled={parameters.length === 0}>Request parameter</option>
+            <option value="header">Request header</option>
+            <option value="body" disabled={!allowBody}>JSON body property</option>
+          </select>
+        </Field>
+        {target === 'parameter' && <Field label="Parameter"><select value={parameterName} onChange={(event) => setParameterName(event.target.value)}>{parameters.map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>}
+        {target === 'header' && <Field label="Header name"><input value={headerName} onChange={(event) => setHeaderName(event.target.value)} placeholder="X-Order-Id" /></Field>}
+        {target === 'body' && <Field label="JSON path" hint="Existing nested paths are updated; missing objects are created."><input value={bodyPath} onChange={(event) => setBodyPath(event.target.value)} placeholder="order.id" /></Field>}
+        {target === 'body' && bodyPreview === null && <p className="field-error">The current body must be valid JSON and the target must be an object path.</p>}
+        <div className="response-value-preview">
+          <span>Preview</span>
+          <code>{target === 'parameter' ? `${parameterName} = ${printable}` : target === 'header' ? `${headerName || 'Header'}: ${printable}` : bodyPreview || 'Invalid JSON body'}</code>
+        </div>
+        <div className="dialog-actions"><Button type="button" onClick={onClose}>Cancel</Button><Button type="button" variant="primary" disabled={!canApply} onClick={apply}>Insert value</Button></div>
       </section>
     </div>
   );
@@ -4528,6 +4865,8 @@ function Settings({
   const [modelsError, setModelsError] = useState('');
   const [scanPreset, setScanPreset] = useState('spring');
   const [searchInstructions, setSearchInstructions] = useState(preferences.apiSearch.instructions);
+  const [historyClearArmed, setHistoryClearArmed] = useState(false);
+  const [historyStatus, setHistoryStatus] = useState('');
   const searchInstructionsRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     setSearchInstructions(preferences.apiSearch.instructions);
@@ -5009,6 +5348,58 @@ function Settings({
           {section === 'privacy' && (
             <section className="settings-card privacy-settings">
               <div className="card-title-row"><div><h2>Privacy and data</h2><p>Reqzen is designed to keep you in control of your code and requests.</p></div></div>
+              <div className="history-settings-panel">
+                <div className="card-title-row"><div><h3>Request history</h3><p>Responses are redacted before they are saved on this computer.</p></div></div>
+                <div className="form-grid history-settings-grid">
+                  <Field label="Storage">
+                    <select value={preferences.requestHistory.mode} onChange={(event) => onPreferences({
+                      requestHistory: { ...preferences.requestHistory, mode: event.target.value as 'local' | 'session' },
+                    })}>
+                      <option value="local">On this computer</option>
+                      <option value="session">This session only</option>
+                    </select>
+                  </Field>
+                  <Field label="Keep for">
+                    <select value={preferences.requestHistory.retentionDays} onChange={(event) => onPreferences({
+                      requestHistory: { ...preferences.requestHistory, retentionDays: Number(event.target.value) },
+                    })}>
+                      <option value={7}>7 days</option>
+                      <option value={30}>30 days</option>
+                      <option value={90}>90 days</option>
+                      <option value={365}>1 year</option>
+                    </select>
+                  </Field>
+                  <Field label="Maximum entries">
+                    <select value={preferences.requestHistory.maxEntries} onChange={(event) => onPreferences({
+                      requestHistory: { ...preferences.requestHistory, maxEntries: Number(event.target.value) },
+                    })}>
+                      <option value={100}>100</option>
+                      <option value={500}>500</option>
+                      <option value={1000}>1,000</option>
+                      <option value={2000}>2,000</option>
+                    </select>
+                  </Field>
+                </div>
+                <div className="button-row">
+                  {!historyClearArmed ? <Button type="button" variant="danger" onClick={() => { setHistoryStatus(''); setHistoryClearArmed(true); }}>Clear request history…</Button> : (
+                    <>
+                      <Button type="button" onClick={() => setHistoryClearArmed(false)}>Cancel</Button>
+                      <Button type="button" variant="danger" onClick={() => {
+                        void window.desktop.clearRequestHistory({}).then((result) => {
+                          const problem = resultError(result);
+                          setHistoryStatus(problem || 'Request history cleared.');
+                          setHistoryClearArmed(false);
+                        }).catch((error: unknown) => {
+                          setHistoryStatus(errorMessage(error));
+                          setHistoryClearArmed(false);
+                        });
+                      }}>Clear all saved runs</Button>
+                    </>
+                  )}
+                </div>
+                {historyClearArmed && <p className="field-error">This permanently removes all local and session request history.</p>}
+                {historyStatus && <p className="field-hint">{historyStatus}</p>}
+              </div>
               <div className="privacy-point"><span>01</span><div><strong>Local-first by default</strong><p>Scans run on this computer. GitHub scanning only contacts GitHub; request calls only run after you choose Send.</p></div></div>
               <div className="privacy-point"><span>02</span><div><strong>Credentials are protected</strong><p>Request tokens stay in memory for the current session. Known credentials are redacted from AI prompts and request responses.</p></div></div>
               <div className="privacy-point"><span>03</span><div><strong>Requests are checked</strong><p>HTTPS destinations are checked against enabled environments. Production, write methods, and incomplete contracts may require extra confirmation.</p></div></div>
