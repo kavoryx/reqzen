@@ -6,7 +6,7 @@ const path = require('path');
 const prefs = require('../lib/preferences');
 
 test('unknown values fall back to the defaults', () => {
-  assert.deepEqual(prefs.sanitize({ mode: 'neon', palette: 'teal' }), { mode: 'system', palette: 'teal', wrapText: false, columnWidths: null, textScale: 100, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], showHeaderParameters: false, useAccessTokenByDefault: false, apiSearch: prefs.SEARCH_DEFAULTS, settingsOrder: prefs.SETTINGS_SECTIONS });
+  assert.deepEqual(prefs.sanitize({ mode: 'neon', palette: 'teal' }), { mode: 'system', palette: 'teal', wrapText: false, columnWidths: null, textScale: 100, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], showHeaderParameters: false, useAccessTokenByDefault: true, apiSearch: prefs.SEARCH_DEFAULTS, settingsOrder: prefs.SETTINGS_SECTIONS });
   assert.deepEqual(prefs.sanitize(null), prefs.DEFAULTS);
 });
 
@@ -17,7 +17,9 @@ test('a missing or damaged file loads as the defaults, and a saved choice round-
   fs.writeFileSync(file, '{oops');
   assert.deepEqual(prefs.load(file), prefs.DEFAULTS);
   prefs.save(file, { mode: 'dark', palette: 'violet', textScale: 130 });
-  assert.deepEqual(prefs.load(file), { mode: 'dark', palette: 'violet', wrapText: false, columnWidths: null, textScale: 130, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], showHeaderParameters: false, useAccessTokenByDefault: false, apiSearch: prefs.SEARCH_DEFAULTS, settingsOrder: prefs.SETTINGS_SECTIONS });
+  assert.deepEqual(prefs.load(file), { mode: 'dark', palette: 'violet', wrapText: false, columnWidths: null, textScale: 130, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], showHeaderParameters: false, useAccessTokenByDefault: true, apiSearch: prefs.SEARCH_DEFAULTS, settingsOrder: prefs.SETTINGS_SECTIONS });
+  prefs.save(file, { useAccessTokenByDefault: false });
+  assert.equal(prefs.load(file).useAccessTokenByDefault, false);
 });
 
 test('text size accepts only supported increments and bounds', () => {
@@ -33,10 +35,11 @@ test('wrap text and column widths are kept only when they are valid', () => {
   assert.equal(prefs.sanitize({ columnWidths: [120, 5000, 200, 260, 90] }).columnWidths, null, 'a width out of range is refused');
 });
 
-test('access-token use is disabled by default and enabled only explicitly', () => {
-  assert.equal(prefs.sanitize({}).useAccessTokenByDefault, false);
+test('access-token use is enabled by default and can be disabled explicitly', () => {
+  assert.equal(prefs.sanitize({}).useAccessTokenByDefault, true);
   assert.equal(prefs.sanitize({ useAccessTokenByDefault: true }).useAccessTokenByDefault, true);
-  assert.equal(prefs.sanitize({ useAccessTokenByDefault: 'true' }).useAccessTokenByDefault, false);
+  assert.equal(prefs.sanitize({ useAccessTokenByDefault: false }).useAccessTokenByDefault, false);
+  assert.equal(prefs.sanitize({ useAccessTokenByDefault: 'true' }).useAccessTokenByDefault, true);
 });
 
 test('shortcut and contract approval preferences are sanitized', () => {

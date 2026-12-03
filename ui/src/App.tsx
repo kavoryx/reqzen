@@ -185,7 +185,7 @@ const defaultPreferences: Preferences = {
   acceptAllIncompleteContracts: false,
   acceptedIncompleteServices: [],
   showHeaderParameters: false,
-  useAccessTokenByDefault: false,
+  useAccessTokenByDefault: true,
   apiSearch: {
     instructions: DEFAULT_SEARCH_INSTRUCTIONS,
   },
@@ -1234,7 +1234,9 @@ function App() {
           acceptAllIncompleteContracts: saved.acceptAllIncompleteContracts === true,
           acceptedIncompleteServices: arrayOf<string>(saved.acceptedIncompleteServices),
           showHeaderParameters: saved.showHeaderParameters === true,
-          useAccessTokenByDefault: saved.useAccessTokenByDefault === true,
+          useAccessTokenByDefault: typeof saved.useAccessTokenByDefault === 'boolean'
+            ? saved.useAccessTokenByDefault
+            : defaultPreferences.useAccessTokenByDefault,
           apiSearch: {
             instructions: typeof savedSearch.instructions === 'string'
               ? savedSearch.instructions
@@ -4847,7 +4849,7 @@ function Settings({
                   checked={preferences.useAccessTokenByDefault}
                   onChange={(event) => onPreferences({ useAccessTokenByDefault: event.target.checked })}
                 />
-                <span><strong>Use access token by default</strong><small>New requests start with bearer access-token authentication. Leave disabled to let servers handle anonymous requests.</small></span>
+                <span><strong>Use access token by default</strong><small>New requests start with Access Token (Bearer). Disable this to start them with No Access Token. Authentication can still be changed for each request.</small></span>
               </label>
               {tokenTypes.length ? <div className="token-list">{tokenTypes.map((token) => (
                 <div className="token-card" key={token.id}>
