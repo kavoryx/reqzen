@@ -14,7 +14,7 @@ The preload exposes the runtime platform as `window.desktop.platform` (`mac`, `w
 
 The app remains a single renderer and keeps the existing `window.desktop` IPC bridge for file dialogs, scanning, settings, and checked API requests. The renderer does not send network requests directly. Request execution and destination checks remain in the Electron main process.
 
-Completed API runs are recorded at the same IPC boundary in a versioned local request-history store. History entries contain a redacted request summary and response; bearer tokens, authentication headers, cookies, and registered sensitive values are not persisted. The renderer receives compact list rows and loads a full response only when a history item is selected. History can be limited to the current session, retained locally with bounded age and count limits, or cleared from **Settings → Privacy and data**. Pinned entries are exempt from automatic age and count removal.
+Completed API runs are recorded at the same IPC boundary in a versioned local request-history store. The store masks recognized credentials, but other private data can remain and local files are not encrypted. The renderer receives compact list rows and loads a full response only when a history item is selected. History can be limited to the current session, retained locally with bounded age and unpinned count limits, or cleared from **Settings → Privacy and data**. Pinned entries are exempt from automatic age and count removal.
 
 Electron loads the source-built renderer from `app/renderer/`.
 
@@ -28,7 +28,11 @@ The API Catalog paginates filtered operations with selectable page sizes while k
 
 Catalog columns expose pointer and keyboard resizers, while saved preferences retain the five core widths. Natural-language search and request-document parsing remain local-first: the **Open best match** workflow does not call a model, and **Apply document** only asks the configured planner when that feature is enabled. AI workflow policy is centralized in `lib/aiFeatures.js`, so new AI surfaces can add feature controls without changing the basic catalog or request workflow. Request planning never sends a request; users still review populated fields before sending.
 
-The request builder keeps the active draft separate from history selection. A history item is read-only and never mutates the current request until the user selects a response property, previews its destination, and confirms **Insert value**. Workspace-scoped history makes a prior response available to a later API request without linking or synchronizing data automatically.
+The request builder keeps the active draft separate from history selection. A history item is read-only and never mutates the current request until the user selects a response property, previews its destination, and confirms **Insert value**. In the destination request, the history panel can browse the current request, workspace, pinned items, or all workspaces, with search and pagination.
+
+Users may instead save a selected scalar as an environment-specific variable and explicitly opt in to an automatic JSON-property mapping. Following a successful source response, the main process extracts a non-sensitive property and updates the variable; it does not send dependent requests. Missing or redacted values mark the mapping unavailable and block substitutions until a subsequent successful update. Mappings can be removed in Variables settings. Current responses are kept in memory per request during the session; they are not restored on restart.
+
+The reuse list shows at most 500 properties (and inspects at most 10,000 JSON nodes) to limit renderer work. It indicates when the list is incomplete; the displayed and stored response body is not truncated by this list limit.
 
 | Action | macOS | Windows / Linux |
 |---|---|---|

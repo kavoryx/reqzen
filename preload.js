@@ -15,6 +15,10 @@ contextBridge.exposeInMainWorld('desktop', {
   pinRequestHistory: (input) => ipcRenderer.invoke('history:pin', input),
   deleteRequestHistory: (id) => ipcRenderer.invoke('history:delete', id),
   clearRequestHistory: (input) => ipcRenderer.invoke('history:clear', input),
+  exportRequestHistory: (id) => ipcRenderer.invoke('history:export', id),
+  listResponseMappings: () => ipcRenderer.invoke('responseMappings:list'),
+  saveResponseMapping: (input) => ipcRenderer.invoke('responseMappings:save', input),
+  deleteResponseMapping: (id) => ipcRenderer.invoke('responseMappings:delete', id),
   modelStatus: () => ipcRenderer.invoke('model:status'),
   listModels: (input) => ipcRenderer.invoke('model:list', input),
   onModelSettingsChanged: (callback) => {

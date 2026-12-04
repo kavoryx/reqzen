@@ -14,6 +14,10 @@ export interface DesktopBridge {
   pinRequestHistory: (input: Record<string, unknown>) => Promise<unknown>;
   deleteRequestHistory: (id: string) => Promise<unknown>;
   clearRequestHistory: (input?: Record<string, unknown>) => Promise<unknown>;
+  exportRequestHistory: (id: string) => Promise<unknown>;
+  listResponseMappings: () => Promise<unknown>;
+  saveResponseMapping: (input: Record<string, unknown>) => Promise<unknown>;
+  deleteResponseMapping: (id: string) => Promise<unknown>;
   listEnvironments: () => Promise<unknown>;
   saveEnvironment: (input: Record<string, unknown>) => Promise<unknown>;
   deleteEnvironment: (id: string) => Promise<unknown>;

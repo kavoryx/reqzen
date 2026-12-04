@@ -764,6 +764,14 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .response-heading-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 7px; }
 .request-history-panel { margin: 0 0 13px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-1); }
 .request-history-toolbar { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); background: var(--surface-subtle); }
+.request-history-toolbar label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.request-history-toolbar select, .history-search input { min-height: 34px; padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
+.history-search { display: block; padding: 8px; }
+.history-search input { width: 100%; }
+.history-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 8px; border-top: 1px solid var(--border); }
+.history-pagination span { margin-right: auto; color: var(--muted); font-size: 11px; }
+.history-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.history-comparison strong { font-size: 11px; }
 .request-history-list { max-height: 244px; overflow: auto; overscroll-behavior: contain; padding: 4px; }
 .history-row { display: grid; width: 100%; min-height: 50px; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 7px 9px; border: 1px solid transparent; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; }
 .history-row:hover { background: var(--surface-subtle); }
@@ -786,7 +794,11 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .response-property-row code, .response-property-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .response-property-row code { color: var(--accent); }
 .response-property-row > span { color: var(--muted); }
+.history-property-status { margin: 0; padding: 8px 12px; color: var(--muted); font-size: 11px; }
 .history-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 10px; }
+.history-export-confirm { margin-top: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.history-export-confirm p { color: var(--muted); font-size: 11px; }
+.history-export-confirm .button { margin-right: 6px; }
 .response-value-scrim { position: fixed; z-index: 15; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(16 22 32 / 38%); }
 .response-value-dialog { display: grid; width: min(500px, 100%); max-height: calc(100dvh - 40px); gap: 12px; overflow: auto; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-3); }
 .response-value-dialog .request-section-head { margin: 0; }
@@ -1042,6 +1054,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   .request-section-head { flex-direction: column; }
   .response-section-title { flex-direction: row; }
   .response-property-row { grid-template-columns: minmax(90px, .65fr) minmax(0, 1fr) auto; }
+  .history-comparison { grid-template-columns: 1fr; }
   .documentation-live-notice {
     right: 10px;
     bottom: 38px;
