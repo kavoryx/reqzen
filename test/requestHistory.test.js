@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const requestHistory = require('../lib/requestHistory');
+const aiRedaction = require('../lib/aiRedaction');
 
 function sample(id = 'run:1') {
   return {
@@ -30,6 +31,22 @@ test('sanitizes sensitive request and response values', () => {
   assert.equal(entry.response.body.includes('secret-value'), false);
 });
 
+test('redacts full sensitive JSON values without breaking JSON or changing unrelated responses', () => {
+  const body = '{\n  "password": "alpha beta", "token": 12345, "nested": {"clientSecret": "a\\\"b"}, "id": 17\n}';
+  const safe = requestHistory.sanitizeBody(body, aiRedaction.redact);
+  assert.deepEqual(JSON.parse(safe), {
+    password: '[REDACTED]', token: '[REDACTED]', nested: { clientSecret: '[REDACTED]' }, id: 17,
+  });
+  const ordinary = '{ "items": [1, 2], "name": "order" }\n';
+  assert.equal(requestHistory.sanitizeBody(ordinary, aiRedaction.redact), ordinary);
+});
+
+test('preserves complete response bodies larger than 1 MB', () => {
+  const body = 'a'.repeat(1024 * 1024 + 128);
+  const entry = requestHistory.sanitizeEntry({ ...sample(), response: { body } }, String);
+  assert.equal(entry.response.body, body);
+});
+
 test('persists, filters, pins and removes history entries', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-history-'));
   const file = path.join(directory, 'history-v1.json');
@@ -47,6 +64,22 @@ test('persists, filters, pins and removes history entries', () => {
   fs.rmSync(directory, { recursive: true });
 });
 
+test('paginates and searches history without mixing an empty workspace with other workspaces', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-history-'));
+  const store = requestHistory.createStore(path.join(directory, 'history.json'));
+  for (let i = 0; i < 12; i += 1) {
+    store.add({ ...sample(`run:${i}`), workspaceId: i === 0 ? '' : 'workspace:1' }, String);
+  }
+  const first = store.listPage({ workspaceId: 'workspace:1', query: 'orders', limit: 5, offset: 0 });
+  const second = store.listPage({ workspaceId: 'workspace:1', query: 'orders', limit: 5, offset: 5 });
+  assert.equal(first.total, 11);
+  assert.equal(first.entries.length, 5);
+  assert.equal(second.entries.length, 5);
+  assert.equal(new Set([...first.entries, ...second.entries].map((entry) => entry.id)).size, 10);
+  assert.equal(store.listPage({ workspaceId: '' }).total, 1);
+  fs.rmSync(directory, { recursive: true });
+});
+
 test('retention keeps pinned entries and the most recent regular entries', () => {
   const now = Date.now();
   const entries = [
@@ -59,6 +92,50 @@ test('retention keeps pinned entries and the most recent regular entries', () =>
   assert.deepEqual(kept.map((entry) => entry.id), ['pinned', 'recent-one', 'recent-two']);
 });
 
+test('pins are preserved when the limit is reached or exceeded', () => {
+  const now = Date.now();
+  const entries = Array.from({ length: 12 }, (_, i) => ({
+    id: String(i), createdAt: new Date(now + i).toISOString(), pinned: i < 11,
+  }));
+  assert.deepEqual(requestHistory.retain(entries, { retentionDays: 30, maxEntries: 10 }, now).map((entry) => entry.id),
+    entries.map((entry) => entry.id));
+});
+
+test('redacts sensitive values from XML, headers and URL query values', () => {
+  const entry = requestHistory.sanitizeEntry({
+    ...sample(),
+    request: {
+      ...sample().request,
+      url: 'https://user:pass@example.test/?api_key=alpha%20beta&order=123',
+      headers: { 'X-Client-Secret': 'alpha beta' },
+    },
+    response: { body: '<response clientSecret="alpha beta"><password>alpha beta</password><id>123</id></response>' },
+  }, aiRedaction.redact);
+  assert.equal(entry.request.url.includes('alpha'), false);
+  assert.equal(entry.request.url.includes('user:pass'), false);
+  assert.equal(entry.request.headers['X-Client-Secret'], '[REDACTED]');
+  assert.equal(entry.response.body, '<response clientSecret="[REDACTED]"><password>[REDACTED]</password><id>123</id></response>');
+});
+
+test('resanitizes legacy history while retaining identity and isolates empty-workspace clearing', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-history-'));
+  const file = path.join(directory, 'history.json');
+  const legacy = requestHistory.sanitizeEntry(sample(), String);
+  legacy.response.body = '{"password":"old private value","id":"123"}';
+  legacy.pinned = true;
+  fs.writeFileSync(file, JSON.stringify([legacy]));
+  const store = requestHistory.createStore(file, undefined, aiRedaction.redact);
+  assert.equal(JSON.parse(store.get(legacy.id).response.body).password, '[REDACTED]');
+  assert.equal(store.get(legacy.id).createdAt, legacy.createdAt);
+  assert.equal(store.get(legacy.id).pinned, true);
+  assert.equal(fs.readFileSync(file, 'utf8').includes('old private value'), false);
+  store.add({ ...sample('empty'), workspaceId: '' }, String);
+  store.clear('');
+  assert.equal(store.get('empty'), null);
+  assert.ok(store.get(legacy.id));
+  fs.rmSync(directory, { recursive: true });
+});
+
 test('session-only history is removed from disk', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-history-'));
   const file = path.join(directory, 'history-v1.json');
@@ -68,5 +145,42 @@ test('session-only history is removed from disk', () => {
   persistent.setOptions({ mode: 'session', retentionDays: 30, maxEntries: 100 });
   assert.equal(fs.existsSync(file), false);
   assert.equal(persistent.list().length, 1);
+  fs.rmSync(directory, { recursive: true });
+});
+
+test('session-only startup removes any leftover local history', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-history-'));
+  const file = path.join(directory, 'history.json');
+  requestHistory.createStore(file).add(sample(), String);
+  const store = requestHistory.createStore(file, { mode: 'session' });
+  assert.equal(fs.existsSync(file), false);
+  assert.equal(store.list().length, 1);
+  fs.rmSync(directory, { recursive: true });
+});
+
+test('does not report a failed history write as an in-memory success', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-history-'));
+  const file = path.join(directory, 'history.json');
+  const store = requestHistory.createStore(file);
+  store.add(sample('first'), String);
+  const rename = fs.renameSync;
+  try {
+    fs.renameSync = () => { throw new Error('disk write failed'); };
+    assert.throws(() => store.add(sample('second'), String), /disk write failed/);
+    assert.throws(() => store.setPinned('first', true), /disk write failed/);
+    assert.equal(store.get('second'), null);
+    assert.equal(store.get('first').pinned, false);
+  } finally {
+    fs.renameSync = rename;
+    fs.rmSync(directory, { recursive: true });
+  }
+});
+
+test('rejects malformed saved history instead of discarding it', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-history-'));
+  const file = path.join(directory, 'history.json');
+  fs.writeFileSync(file, '{invalid');
+  assert.throws(() => requestHistory.createStore(file), SyntaxError);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{invalid');
   fs.rmSync(directory, { recursive: true });
 });

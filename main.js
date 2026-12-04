@@ -38,6 +38,7 @@ const tokenTypes = require('./lib/tokenTypes');
 const customRequests = require('./lib/customRequests');
 const preferences = require('./lib/preferences');
 const requestHistory = require('./lib/requestHistory');
+const responseMappings = require('./lib/responseMappings');
 
 // The user's own environments, kept in the app's data folder on this computer. Set once the app is ready.
 let envFile = null;
@@ -50,6 +51,9 @@ let customFile = null;
 let preferencesFile = null;
 let historyFile = null;
 let historyStore = null;
+let historyStoreError = '';
+let responseMappingsFile = null;
+const failedResponseMappings = new Map();
 const savedCustomRequests = () => (customFile ? customRequests.load(customFile) : []);
 const savedPreferences = () => (preferencesFile ? preferences.load(preferencesFile) : { ...preferences.DEFAULTS });
 let tokenSourcesFile = null;
@@ -617,8 +621,9 @@ ipcMain.handle('request:run', async (_event, run) => {
   aiRedaction.registerSensitiveValues(run);
   aiRedaction.registerSecret(run && run.token, 1);
   const operation = run && run.operation ? run.operation : null;
+  const runWorkspaceId = activeSnapshotId;
   const historyInput = (result, outcome) => ({
-    workspaceId: activeSnapshotId,
+    workspaceId: runWorkspaceId,
     environmentName: run && run.environmentName,
     operation: {
       operationId: operation && operation.operationId,
@@ -643,9 +648,14 @@ ipcMain.handle('request:run', async (_event, run) => {
     outcome,
   });
   const rememberRun = (result, outcome) => {
-    if (!historyStore) return result;
-    const entry = historyStore.add(historyInput(result, outcome), aiRedaction.redact);
-    return { ...result, historyId: entry.id };
+    if (!historyStore) return { ...result, historyWarning: 'Request history is unavailable.' };
+    try {
+      const entry = historyStore.add(historyInput(result, outcome), aiRedaction.redact);
+      return { ...result, historyId: entry.id };
+    } catch (error) {
+      console.error('Could not save request history:', error);
+      return { ...result, historyWarning: 'The request completed, but its history could not be saved.' };
+    }
   };
   const envForRun = currentView().environments.find((e) => e.name === (run && run.environmentName));
   const confirmRequired = envForRun ? confirmations.requiredFor(savedConfirmations(), envForRun, run && run.method) : true;
@@ -666,6 +676,34 @@ ipcMain.handle('request:run', async (_event, run) => {
       headers,
       body: scrubToken(res.body, run.token),
     };
+    if (res.status >= 200 && res.status < 300 && responseMappingsFile && variablesFile) {
+      try {
+        const mappings = responseMappings.load(responseMappingsFile);
+        const relevant = mappings.some((item) => item.workspaceId === runWorkspaceId
+          && item.operationId === operation?.operationId && item.environmentId === envForRun?.environmentId);
+        if (relevant) {
+          const currentVariables = savedVariables();
+          const updated = responseMappings.update(mappings, currentVariables, {
+            workspaceId: runWorkspaceId,
+            operationId: operation.operationId,
+            environmentId: envForRun.environmentId,
+            body: requestHistory.sanitizeBody(result.body, aiRedaction.redact),
+          });
+          const affected = mappings.filter((item) => item.workspaceId === runWorkspaceId
+            && item.operationId === operation.operationId && item.environmentId === envForRun.environmentId);
+          for (const item of affected) failedResponseMappings.set(item.id, 'The latest response update did not finish.');
+          responseMappings.save(responseMappingsFile, mappings.map((item) => failedResponseMappings.has(item.id)
+            ? { ...item, lastError: failedResponseMappings.get(item.id) } : item));
+          if (JSON.stringify(updated.variables) !== JSON.stringify(currentVariables)) variables.save(variablesFile, updated.variables);
+          responseMappings.save(responseMappingsFile, updated.mappings);
+          for (const item of affected) failedResponseMappings.delete(item.id);
+          if (updated.warnings.length) result.mappingWarnings = updated.warnings;
+        }
+      } catch (error) {
+        console.error('Could not update response variables:', error);
+        result.mappingWarnings = ['Response variables could not be updated. Check the application logs.'];
+      }
+    }
     return rememberRun(result, res.status >= 200 && res.status < 300 ? 'success' : 'http-error');
   } catch (e) {
     return rememberRun({
@@ -679,9 +717,10 @@ ipcMain.handle('request:run', async (_event, run) => {
   }
 });
 
-ipcMain.handle('history:list', (_event, input) => ({
-  entries: historyStore ? historyStore.list(input) : [],
-}));
+ipcMain.handle('history:list', (_event, input) => {
+  if (!historyStore) throw new Error(historyStoreError || 'Request history is unavailable.');
+  return historyStore.listPage(input);
+});
 
 ipcMain.handle('history:get', (_event, id) => ({
   entry: historyStore && typeof id === 'string' ? historyStore.get(id) : null,
@@ -701,8 +740,47 @@ ipcMain.handle('history:delete', (_event, id) => {
 
 ipcMain.handle('history:clear', (_event, input) => {
   if (!historyStore) return { ok: false, problems: ['The app is not ready yet.'] };
-  historyStore.clear(typeof input?.workspaceId === 'string' ? input.workspaceId : '',
+  historyStore.clear(typeof input?.workspaceId === 'string' ? input.workspaceId : null,
     typeof input?.operationId === 'string' ? input.operationId : '');
+  return { ok: true };
+});
+
+ipcMain.handle('history:export', async (_event, id) => {
+  if (!historyStore || typeof id !== 'string') return { ok: false, problems: ['Choose a history entry to export.'] };
+  const entry = historyStore.get(id);
+  if (!entry) return { ok: false, problems: ['That history entry no longer exists.'] };
+  const choice = await dialog.showSaveDialog({
+    defaultPath: 'reqzen-request-history.json',
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  });
+  if (choice.canceled || !choice.filePath) return { ok: false, cancelled: true };
+  fs.writeFileSync(choice.filePath, JSON.stringify(entry, null, 2), { mode: 0o600 });
+  return { ok: true };
+});
+
+ipcMain.handle('responseMappings:list', () => {
+  if (!responseMappingsFile) throw new Error('Response mappings are unavailable.');
+  return { mappings: responseMappings.load(responseMappingsFile).map((item) => failedResponseMappings.has(item.id)
+    ? { ...item, lastError: failedResponseMappings.get(item.id) } : item) };
+});
+
+ipcMain.handle('responseMappings:save', (_event, input) => {
+  if (!responseMappingsFile) return { ok: false, problems: ['The app is not ready yet.'] };
+  const checked = responseMappings.validate(input, savedVariables(), knownEnvironmentIds());
+  if (checked.problems.length) return { ok: false, problems: checked.problems };
+  const mappings = responseMappings.load(responseMappingsFile);
+  const conflict = mappings.find((item) => item.variableId === checked.value.variableId
+    && item.environmentId === checked.value.environmentId);
+  if (conflict) return { ok: false, problems: ['This variable already has an automatic source in this environment. Remove it first.'] };
+  const mapping = { ...checked.value, id: crypto.randomUUID(), lastError: '' };
+  responseMappings.save(responseMappingsFile, [...mappings, mapping]);
+  return { ok: true, mapping };
+});
+
+ipcMain.handle('responseMappings:delete', (_event, id) => {
+  if (!responseMappingsFile || typeof id !== 'string') return { ok: false, problems: ['Choose a response mapping.'] };
+  responseMappings.save(responseMappingsFile, responseMappings.load(responseMappingsFile).filter((item) => item.id !== id));
+  failedResponseMappings.delete(id);
   return { ok: true };
 });
 
@@ -1663,8 +1741,16 @@ ipcMain.handle('preferences:get', () => ({ preferences: preferencesFile ? prefer
 
 ipcMain.handle('preferences:save', (_event, input) => {
   if (!preferencesFile) return { ok: false, problems: ['The app is not ready yet.'] };
+  const previous = savedPreferences();
   const saved = preferences.save(preferencesFile, input && input.preferences);
-  historyStore?.setOptions(saved.requestHistory);
+  try {
+    historyStore?.setOptions(saved.requestHistory);
+  } catch (error) {
+    try { preferences.save(preferencesFile, previous); } catch (rollbackError) {
+      throw new AggregateError([error, rollbackError], 'Could not change history settings or restore previous preferences.');
+    }
+    throw error;
+  }
   return { ok: true, preferences: saved };
 });
 
@@ -1699,7 +1785,13 @@ app.whenReady().then(() => {
   customFile = path.join(app.getPath('userData'), 'custom-requests.json');
   preferencesFile = path.join(app.getPath('userData'), 'preferences.json');
   historyFile = path.join(app.getPath('userData'), 'request-history', 'history-v1.json');
-  historyStore = requestHistory.createStore(historyFile, savedPreferences().requestHistory);
+  try {
+    historyStore = requestHistory.createStore(historyFile, savedPreferences().requestHistory, aiRedaction.redact);
+  } catch (error) {
+    console.error('Could not open request history:', error);
+    historyStoreError = 'Request history could not be opened. Check the application logs and repair or back up the history file.';
+  }
+  responseMappingsFile = path.join(app.getPath('userData'), 'request-history', 'response-mappings.json');
   tokenSourcesFile = path.join(app.getPath('userData'), 'token-sources.json');
   confirmationsFile = path.join(app.getPath('userData'), 'confirmations.json');
   githubCacheDir = path.join(app.getPath('userData'), 'github-scans');

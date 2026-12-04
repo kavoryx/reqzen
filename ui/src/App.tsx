@@ -6,6 +6,7 @@ import {
   type Platform,
 } from './bridge';
 import { parseTokenCurl, tokenCurl, type TokenCurlConfig } from './tokenCurl.mjs';
+import { resolveVariables, type ResponseMapping } from './requestVariables.mjs';
 import {
   combinedSearchScore, DEFAULT_SEARCH_INSTRUCTIONS, inApiSearchScope, matchesApiSearchIntent,
   rankApiSearch, requestValuesFromDocument, scoreApiSearch, updateRequestValuesFromDocument,
@@ -383,31 +384,66 @@ function prettyXml(value: string): string | null {
   }).join('\n');
 }
 
-function jsonProperties(value: unknown, prefix = ''): Array<{ path: string; value: unknown }> {
-  if (value === null || typeof value !== 'object') return prefix ? [{ path: prefix, value }] : [];
-  return Object.entries(value as Record<string, unknown>).flatMap(([key, child]) => {
-    const next = prefix ? `${prefix}.${key}` : key;
-    return child !== null && typeof child === 'object' ? jsonProperties(child, next) : [{ path: next, value: child }];
-  });
+function jsonProperties(value: unknown): { items: Array<{ path: string; value: unknown; segments: string[] }>; limited: boolean } {
+  const items: Array<{ path: string; value: unknown; segments: string[] }> = [];
+  const pending: Array<{ value: unknown; segments: string[] }> = [{ value, segments: [] }];
+  let visited = 0;
+  let limited = false;
+  while (pending.length && items.length < 500 && visited < 10000) {
+    const current = pending.pop()!;
+    visited += 1;
+    if (current.value !== null && typeof current.value === 'object') {
+      const entries = Object.entries(current.value);
+      const allowed = Math.min(entries.length, Math.max(0, 10000 - visited - pending.length));
+      if (allowed < entries.length) limited = true;
+      for (let index = allowed - 1; index >= 0; index -= 1) {
+        const [key, child] = entries[index];
+        pending.push({ value: child, segments: [...current.segments, key] });
+      }
+    } else if (current.segments.length) {
+      items.push({ path: current.segments.join('.'), value: current.value, segments: current.segments });
+    }
+  }
+  return { items, limited: limited || pending.length > 0 };
 }
 
 function setJsonProperty(body: string, path: string, value: unknown): string | null {
   try {
     const document = JSON.parse(body);
     const keys = path.split('.').filter(Boolean);
-    if (keys.length === 0) return null;
+    if (keys.length === 0 || keys.some((key) => ['__proto__', 'prototype', 'constructor'].includes(key))) return null;
     let cursor = document;
     for (const key of keys.slice(0, -1)) {
-      if (!cursor || typeof cursor !== 'object' || Array.isArray(cursor)) return null;
-      if (!(key in cursor)) cursor[key] = {};
+      if (!cursor || typeof cursor !== 'object') return null;
+      if (Array.isArray(cursor) && (!/^(0|[1-9]\d*)$/.test(key) || Number(key) >= cursor.length)) return null;
+      if (!Object.hasOwn(cursor, key)) cursor[key] = {};
       cursor = cursor[key];
     }
-    if (!cursor || typeof cursor !== 'object' || Array.isArray(cursor)) return null;
-    cursor[keys[keys.length - 1]] = value;
+    const last = keys[keys.length - 1];
+    if (!cursor || typeof cursor !== 'object') return null;
+    if (Array.isArray(cursor) && (!/^(0|[1-9]\d*)$/.test(last) || Number(last) >= cursor.length)) return null;
+    cursor[last] = value;
     return JSON.stringify(document, null, 2);
   } catch {
     return null;
   }
+}
+
+function xmlProperties(value: string): Array<{ path: string; value: string }> {
+  const parsed = new DOMParser().parseFromString(value, 'application/xml');
+  if (parsed.querySelector('parsererror')) return [];
+  const items: Array<{ path: string; value: string }> = [];
+  const visit = (element: Element, path: string) => {
+    if (items.length >= 500) return;
+    const children = Array.from(element.children);
+    if (children.length === 0) {
+      items.push({ path, value: element.textContent || '' });
+      return;
+    }
+    children.forEach((child, index) => visit(child, `${path}.${child.tagName}[${index + 1}]`));
+  };
+  if (parsed.documentElement) visit(parsed.documentElement, parsed.documentElement.tagName);
+  return items;
 }
 
 function isOperation(value: unknown): value is Operation {
@@ -578,14 +614,6 @@ function routeUrl(operation: Operation, environment: Environment | undefined, va
   }
   const base = (environment?.baseUrl || '').replace(/\/+$/, '');
   return `${base}${path.startsWith('/') ? path : `/${path}`}`;
-}
-
-function applyAccessToken(value: string, token: string): string {
-  if (!token) return value;
-  return value
-    .replaceAll('{{accessToken}}', token)
-    .replaceAll('{{access_token}}', token)
-    .replaceAll('<TOKEN>', token);
 }
 
 function parseCurlCommand(command: string): { name: string; method: string; url: string; auth: 'none' | 'bearer'; headers: string; body: string } {
@@ -1106,6 +1134,9 @@ function App() {
   const [requestToken, setRequestToken] = useState('');
   const [requestUseAccessToken, setRequestUseAccessToken] = useState(defaultPreferences.useAccessTokenByDefault);
   const [response, setResponse] = useState<Record<string, unknown> | null>(null);
+  const responsesByRequest = useRef(new Map<string, Record<string, unknown>>());
+  const currentRequestKey = useRef('');
+  currentRequestKey.current = selectedOperation ? JSON.stringify([activeSnapshotId, selectedOperation.operationId]) : '';
   const [requestDocument, setRequestDocument] = useState('');
   const [requestValues, setRequestValues] = useState<Record<string, string>>({});
   const [requestPlanningBusy, setRequestPlanningBusy] = useState(false);
@@ -1659,6 +1690,7 @@ function App() {
     requestToken = '',
     useAccessToken = true,
   ) => {
+    const requestKey = JSON.stringify([activeSnapshotId, operation.operationId]);
     setBusy(true);
     try {
       const result = record(await desktop.runRequest({
@@ -1674,10 +1706,16 @@ function App() {
         noAuth: !useAccessToken,
         operation,
       }));
-      setResponse(result);
+      responsesByRequest.current.set(requestKey, result);
+      if (currentRequestKey.current === requestKey) setResponse(result);
       const message = resultError(result);
       const status = typeof result.status === 'number' ? result.status : null;
-      if (message) {
+      const mappingWarnings = arrayOf<string>(result.mappingWarnings);
+      if (mappingWarnings.length > 0) {
+        notify(`The request completed, but response variables could not be updated: ${mappingWarnings.join(' ')}${typeof result.historyWarning === 'string' ? ` ${result.historyWarning}` : ''}`, 'error');
+      } else if (typeof result.historyWarning === 'string') {
+        notify(`${message || (status !== null ? `HTTP ${status}.` : 'Request finished.')} ${result.historyWarning}`, 'error');
+      } else if (message) {
         notify(message, 'error');
       } else if (status !== null && status >= 200 && status < 300) {
         notify(`Request completed with HTTP ${String(status)}.`, 'success');
@@ -1689,13 +1727,17 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }, [desktop, notify]);
+  }, [activeSnapshotId, desktop, notify]);
 
   const sendSelectedRequest = useCallback(async () => {
     if (!selectedOperation) return;
     const requestEnvironment = environments.find((environment) =>
       (environment.id || environment.environmentId) === requestEnvironmentId);
     const environmentName = requestEnvironment?.name || '';
+    if (!requestEnvironment || !environmentName) {
+      notify('Choose an enabled environment before sending a request.', 'error');
+      return;
+    }
     const effectiveRequestToken = requestUseAccessToken ? requestToken : '';
     const params = requestBuilderParameters(selectedOperation, preferences.showHeaderParameters);
     const missing = params.find((parameter) => parameter.required && !requestValues[parameter.name]?.trim());
@@ -1703,30 +1745,39 @@ function App() {
       notify(`Enter a value for the required ${missing.in} parameter “${missing.name}”.`, 'error');
       return;
     }
-    const pathValues = Object.fromEntries(params.filter((parameter) => parameter.in === 'path')
-      .map((parameter) => [parameter.name, requestValues[parameter.name] || '']));
-    let url = applyAccessToken(routeUrl(selectedOperation, requestEnvironment, pathValues), effectiveRequestToken);
-    const query = new URLSearchParams();
-    for (const parameter of params.filter((item) => item.in === 'query')) {
-      const value = requestValues[parameter.name] || '';
-      if (value) query.set(parameter.name, value);
-    }
-    const queryString = query.toString();
-    if (queryString) url += `${url.includes('?') ? '&' : '?'}${queryString}`;
+    let url = '';
     const headers: Record<string, string> = {};
-    for (const parameter of params.filter((item) => item.in === 'header')) {
-      const value = requestValues[parameter.name] || '';
-      if (value) headers[parameter.name] = applyAccessToken(value, effectiveRequestToken);
-    }
-    for (const line of requestHeaders.split(/\r?\n/)) {
-      const separator = line.indexOf(':');
-      if (separator > 0) headers[line.slice(0, separator).trim()] = applyAccessToken(line.slice(separator + 1).trim(), effectiveRequestToken);
-    }
-    const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(selectedOperation.httpMethod)
-      ? applyAccessToken(requestBody, effectiveRequestToken) || null
-      : null;
-    if (!requestEnvironment || !environmentName) {
-      notify('Choose an enabled environment before sending a request.', 'error');
+    let body: string | null = null;
+    try {
+      const [variableResult, mappingResult] = await Promise.all([desktop.listVariables(), desktop.listResponseMappings()]);
+      const saved = arrayOf<Variable>(record(variableResult).variables);
+      const mappings = arrayOf<ResponseMapping>(record(mappingResult).mappings);
+      const environmentId = requestEnvironment.environmentId || requestEnvironment.id || '';
+      const resolve = (text: string, jsonBody = false) =>
+        resolveVariables(text, saved, environmentId, mappings, activeSnapshotId, jsonBody, effectiveRequestToken);
+      const pathValues = Object.fromEntries(params.filter((parameter) => parameter.in === 'path')
+        .map((parameter) => [parameter.name, resolve(requestValues[parameter.name] || '')]));
+      url = routeUrl(selectedOperation, requestEnvironment, pathValues);
+      const query = new URLSearchParams();
+      for (const parameter of params.filter((item) => item.in === 'query')) {
+        const value = resolve(requestValues[parameter.name] || '');
+        if (value) query.set(parameter.name, value);
+      }
+      const queryString = query.toString();
+      if (queryString) url += `${url.includes('?') ? '&' : '?'}${queryString}`;
+      for (const parameter of params.filter((item) => item.in === 'header')) {
+        const value = resolve(requestValues[parameter.name] || '');
+        if (value) headers[parameter.name] = value;
+      }
+      for (const line of requestHeaders.split(/\r?\n/)) {
+        const separator = line.indexOf(':');
+        if (separator > 0) headers[line.slice(0, separator).trim()] = resolve(line.slice(separator + 1).trim());
+      }
+      body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(selectedOperation.httpMethod)
+        ? resolve(requestBody, true) || null
+        : null;
+    } catch (error) {
+      notify(`Could not prepare request variables: ${errorMessage(error)}`, 'error');
       return;
     }
     try {
@@ -1752,7 +1803,7 @@ function App() {
       return;
     }
     await runOperation(selectedOperation, url, headers, body, environmentName, '', acceptIncomplete, effectiveRequestToken, requestUseAccessToken);
-  }, [acceptIncomplete, desktop, environments, notify, preferences.showHeaderParameters, requestBody, requestEnvironmentId, requestHeaders, requestToken, requestUseAccessToken, requestValues, runOperation, selectedOperation]);
+  }, [acceptIncomplete, activeSnapshotId, desktop, environments, notify, preferences.showHeaderParameters, requestBody, requestEnvironmentId, requestHeaders, requestToken, requestUseAccessToken, requestValues, runOperation, selectedOperation]);
 
   useEffect(() => {
     requestSendRef.current = () => { void sendSelectedRequest(); };
@@ -2117,7 +2168,7 @@ function App() {
     setRequestBody('');
     setAcceptIncomplete(preferences.acceptAllIncompleteContracts
       || preferences.acceptedIncompleteServices.includes(operation.serviceId || operation.serviceName));
-    setResponse(null);
+    setResponse(responsesByRequest.current.get(JSON.stringify([activeSnapshotId, operation.operationId])) || null);
   };
 
   const applyRequestDocument = async () => {
@@ -3042,6 +3093,8 @@ function App() {
           onBody={setRequestBody}
           showHeaderParameters={preferences.showHeaderParameters}
           response={response}
+          onVariablesSaved={setVariables}
+          onNotify={notify}
           sendShortcut={shortcut(platform, preferences.shortcuts.send)}
           busy={busy}
           isFavourite={!!isFavourite}
@@ -3806,6 +3859,8 @@ function RequestDialog({
   onBody,
   showHeaderParameters,
   response,
+  onVariablesSaved,
+  onNotify,
   busy,
   isFavourite,
   collections,
@@ -3842,6 +3897,8 @@ function RequestDialog({
   onBody: (body: string) => void;
   showHeaderParameters: boolean;
   response: Record<string, unknown> | null;
+  onVariablesSaved: (variables: Variable[]) => void;
+  onNotify: (message: string, severity?: Severity) => void;
   busy: boolean;
   isFavourite: boolean;
   collections: Library['collections'];
@@ -3863,12 +3920,23 @@ function RequestDialog({
   const [responseView, setResponseView] = useState<'raw' | 'json' | 'xml'>('raw');
   const [requestBodyFormat, setRequestBodyFormat] = useState<'raw' | 'json' | 'xml'>('raw');
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyScope, setHistoryScope] = useState<'request' | 'workspace'>('request');
+  const [historyScope, setHistoryScope] = useState<'request' | 'workspace' | 'pinned' | 'all'>('request');
   const [historyEntries, setHistoryEntries] = useState<RequestHistoryEntry[]>([]);
+  const [historyQuery, setHistoryQuery] = useState('');
+  const [historyPage, setHistoryPage] = useState(0);
+  const [historyTotal, setHistoryTotal] = useState(0);
   const [selectedHistory, setSelectedHistory] = useState<RequestHistoryEntry | null>(null);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyError, setHistoryError] = useState('');
-  const [valueToUse, setValueToUse] = useState<{ path: string; value: unknown } | null>(null);
+  const [propertyStatus, setPropertyStatus] = useState('');
+  const [exportConfirm, setExportConfirm] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [historyClearTarget, setHistoryClearTarget] = useState<'request' | 'workspace' | null>(null);
+  const [compareHistory, setCompareHistory] = useState(false);
+  const historyRequestSequence = useRef(0);
+  const historyButtonRef = useRef<HTMLButtonElement>(null);
+  const [valueToUse, setValueToUse] = useState<{ path: string; value: unknown; segments?: string[] } | null>(null);
+  const closeValueDialog = useCallback(() => setValueToUse(null), []);
   const parameters = requestBuilderParameters(operation, showHeaderParameters);
   const bodyMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(operation.httpMethod);
   const requestUrl = routeUrl(operation, environment, Object.fromEntries(parameters.filter((parameter) =>
@@ -3889,13 +3957,16 @@ function RequestDialog({
     }
   }, [displayedResult]);
   const responseProperties = useMemo(() => {
-    if (formattedJson === null) return [];
+    if (formattedJson === null) {
+      const items = rawResponse.trim().startsWith('<') ? xmlProperties(rawResponse) : [];
+      return { items, limited: items.length >= 500 };
+    }
     try {
       return jsonProperties(JSON.parse(formattedJson));
     } catch {
-      return [];
+      return { items: [], limited: false };
     }
-  }, [formattedJson]);
+  }, [formattedJson, rawResponse]);
   const formattedXml = useMemo(() => rawResponse.trim().startsWith('<') ? prettyXml(rawResponse) : null, [rawResponse]);
   const formattedRequestJson = useMemo(() => {
     if (!body.trim()) return null;
@@ -3913,21 +3984,27 @@ function RequestDialog({
     : responseView === 'xml' ? formattedXml || rawResponse
       : rawResponse;
   const refreshHistory = useCallback(async () => {
+    const sequence = ++historyRequestSequence.current;
     setHistoryBusy(true);
     setHistoryError('');
     try {
       const result = record(await window.desktop.listRequestHistory({
-        workspaceId,
+        ...(historyScope === 'all' ? {} : { workspaceId }),
         operationId: historyScope === 'request' ? operation.operationId : '',
-        limit: 200,
+        pinned: historyScope === 'pinned',
+        query: historyQuery,
+        limit: 25,
+        offset: historyPage * 25,
       }));
+      if (sequence !== historyRequestSequence.current) return;
       setHistoryEntries(arrayOf<RequestHistoryEntry>(result.entries));
+      setHistoryTotal(typeof result.total === 'number' ? result.total : 0);
     } catch (error) {
-      setHistoryError(errorMessage(error));
+      if (sequence === historyRequestSequence.current) setHistoryError(errorMessage(error));
     } finally {
-      setHistoryBusy(false);
+      if (sequence === historyRequestSequence.current) setHistoryBusy(false);
     }
-  }, [historyScope, operation.operationId, workspaceId]);
+  }, [historyPage, historyQuery, historyScope, operation.operationId, workspaceId]);
   useEffect(() => {
     void refreshHistory();
   }, [refreshHistory, response?.historyId]);
@@ -3937,8 +4014,23 @@ function RequestDialog({
   useEffect(() => {
     if (!historyOpen) setSelectedHistory(null);
   }, [historyOpen]);
+  useEffect(() => {
+    if (!historyOpen || valueToUse) return;
+    const closeHistory = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setHistoryOpen(false);
+      historyButtonRef.current?.focus();
+    };
+    window.addEventListener('keydown', closeHistory, true);
+    return () => window.removeEventListener('keydown', closeHistory, true);
+  }, [historyOpen, valueToUse]);
   const selectHistory = async (id: string) => {
     setHistoryError('');
+    setExportConfirm(false);
+    setDeleteConfirm(false);
+    setCompareHistory(false);
     try {
       const result = record(await window.desktop.getRequestHistory(id));
       const entry = record(result.entry);
@@ -4291,41 +4383,83 @@ function RequestDialog({
               </div>
               <div className="response-heading-actions">
                 {displayedResult && typeof displayedResult.status === 'number' && <span className={`response-status ${displayedResult.status >= 200 && displayedResult.status < 300 ? 'ok' : 'bad'}`}>{displayedResult.status} {displayedResult.status >= 200 && displayedResult.status < 300 ? 'OK' : 'Error'}</span>}
-                <Button type="button" onClick={() => setHistoryOpen((open) => !open)} aria-expanded={historyOpen}>History{historyEntries.length > 0 ? ` · ${historyEntries.length}` : ''}</Button>
+                <button ref={historyButtonRef} className="button button-secondary" type="button" onClick={() => setHistoryOpen((open) => !open)} aria-expanded={historyOpen}>History{historyTotal > 0 ? ` · ${historyTotal}` : ''}</button>
               </div>
             </div>
             {historyOpen && (
               <div className="request-history-panel">
                 <div className="request-history-toolbar">
-                  <div className="segmented-control compact-segments" role="group" aria-label="History scope">
-                    <button type="button" className={historyScope === 'request' ? 'selected' : ''} onClick={() => { setHistoryScope('request'); setSelectedHistory(null); }}>This API</button>
-                    <button type="button" className={historyScope === 'workspace' ? 'selected' : ''} onClick={() => { setHistoryScope('workspace'); setSelectedHistory(null); }}>Workspace</button>
-                  </div>
+                  <label>Scope
+                    <select value={historyScope} onChange={(event) => {
+                      const next = event.target.value;
+                      if (next === 'request' || next === 'workspace' || next === 'pinned' || next === 'all') setHistoryScope(next);
+                      setHistoryPage(0);
+                      setSelectedHistory(null);
+                    }}>
+                      <option value="request">This API</option><option value="workspace">Workspace</option><option value="pinned">Pinned</option><option value="all">All requests</option>
+                    </select>
+                  </label>
                   <button type="button" className="text-button" onClick={() => { void refreshHistory(); }} disabled={historyBusy}>{historyBusy ? 'Refreshing…' : 'Refresh'}</button>
                 </div>
-                <div className="request-history-list" role="list" aria-label="Request history">
+                <label className="history-search"><span className="sr-only">Search history</span><input type="search" value={historyQuery} onChange={(event) => { setHistoryQuery(event.target.value); setHistoryPage(0); }} placeholder="Search method, path, status, or environment" /></label>
+                <div className="request-history-list" role="list" aria-label="Request history" onKeyDown={(event) => {
+                  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('.history-row'));
+                  const index = buttons.indexOf(event.target as HTMLButtonElement);
+                  if (index < 0) return;
+                  event.preventDefault();
+                  buttons[Math.max(0, Math.min(buttons.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+                }}>
                   {selectedHistory && <button type="button" className="history-current-button" onClick={() => setSelectedHistory(null)}><span>←</span> Back to current response</button>}
                   {historyEntries.length === 0 ? <div className="history-empty">No saved runs yet.</div> : historyEntries.map((entry) => {
                     const status = entry.response?.status;
                     const statusClass = status && status >= 200 && status < 300 ? 'ok' : 'bad';
                     return (
-                      <button
+                      <div role="listitem" key={entry.id}><button
                         type="button"
-                        role="listitem"
                         className={`history-row ${selectedHistory?.id === entry.id ? 'selected' : ''}`}
-                        key={entry.id}
+                        aria-pressed={selectedHistory?.id === entry.id}
                         onClick={() => { void selectHistory(entry.id); }}
                       >
                         <span className={`history-status ${statusClass}`}>{status ?? 'Error'}</span>
                         <span className="history-row-copy">
                           <strong>{entry.operation.method} {entry.operation.path || entry.operation.summary || 'Request'}</strong>
-                          <small>{new Date(entry.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {entry.response?.durationMs ?? 0} ms{entry.environmentName ? ` · ${entry.environmentName}` : ''}</small>
+                          <small>{new Date(entry.createdAt).toLocaleString()} · {entry.response?.durationMs ?? 0} ms{entry.environmentName ? ` · ${entry.environmentName}` : ''}</small>
                         </span>
                         {entry.pinned && <span title="Pinned" aria-label="Pinned">◆</span>}
-                      </button>
+                      </button></div>
                     );
                   })}
                 </div>
+                <nav className="history-pagination" aria-label="History pages">
+                  <span>{historyTotal === 0 ? '0 results' : `${historyPage * 25 + 1}–${Math.min((historyPage + 1) * 25, historyTotal)} of ${historyTotal}`}</span>
+                  <Button type="button" disabled={historyPage === 0 || historyBusy} onClick={() => setHistoryPage((page) => page - 1)}>Previous</Button>
+                  <Button type="button" disabled={(historyPage + 1) * 25 >= historyTotal || historyBusy} onClick={() => setHistoryPage((page) => page + 1)}>Next</Button>
+                </nav>
+                <div className="history-actions">
+                  <Button type="button" onClick={() => setHistoryClearTarget('request')}>Clear this API…</Button>
+                  <Button type="button" onClick={() => setHistoryClearTarget('workspace')}>Clear workspace…</Button>
+                </div>
+                {historyClearTarget && (
+                  <div className="history-export-confirm">
+                    <p>Delete all {historyClearTarget === 'request' ? 'runs for this API in this workspace' : 'runs in this workspace'}, including pinned runs? This cannot be undone.</p>
+                    <Button type="button" onClick={() => setHistoryClearTarget(null)}>Cancel</Button>
+                    <Button type="button" variant="danger" onClick={() => {
+                      const target = historyClearTarget;
+                      void window.desktop.clearRequestHistory({
+                        workspaceId, ...(target === 'request' ? { operationId: operation.operationId } : {}),
+                      }).then((result) => {
+                        const problem = resultError(result);
+                        if (problem) throw new Error(problem);
+                        setHistoryClearTarget(null);
+                        setHistoryPage(0);
+                        setSelectedHistory(null);
+                        void refreshHistory();
+                        onNotify('Request history cleared.', 'success');
+                      }).catch((error: unknown) => setHistoryError(`Could not clear history: ${errorMessage(error)}`));
+                    }}>Clear history</Button>
+                  </div>
+                )}
                 {historyError && <p className="history-error" role="alert">{historyError}</p>}
               </div>
             )}
@@ -4343,24 +4477,64 @@ function RequestDialog({
                   </div>
                   {typeof displayedResult.durationMs === 'number' && <p className="response-meta">{displayedResult.durationMs} ms{typeof displayedResult.sizeBytes === 'number' ? ` · ${displayedResult.sizeBytes.toLocaleString()} bytes` : ''}</p>}
                   <pre className="response-body">{displayedResponse}</pre>
-                  {responseProperties.length > 0 && (
+                  {(responseProperties.items.length > 0 || responseProperties.limited) && (
                     <details className="response-properties">
                       <summary>Reuse a response value</summary>
                       <div className="response-property-list">
-                        {responseProperties.map((property) => (
+                        {responseProperties.items.map((property) => (
                           <div className="response-property-row" key={property.path}>
-                            <code>{property.path}</code>
+                            <code>{property.path}{/token|secret|password|credential|api.?key/i.test(property.path) ? ' · sensitive' : ''}</code>
                             <span title={String(property.value)}>{String(property.value)}</span>
-                            <button type="button" className="text-button" onClick={() => setValueToUse(property)}>Use</button>
+                            <div>
+                              <button type="button" className="text-button" disabled={String(property.value).includes('[REDACTED]')} onClick={() => {
+                                const text = typeof property.value === 'string' ? property.value : JSON.stringify(property.value);
+                                void navigator.clipboard.writeText(text).then(() => setPropertyStatus('Value copied.'))
+                                  .catch((error: unknown) => setPropertyStatus(`Could not copy value: ${errorMessage(error)}`));
+                              }}>Copy</button>
+                              <button type="button" className="text-button" disabled={String(property.value).includes('[REDACTED]')} onClick={() => setValueToUse(property)}>Use</button>
+                            </div>
+                            {responseProperties.limited && <p className="field-hint">Only the first response properties are shown here to keep the app responsive. The complete response remains above.</p>}
                           </div>
                         ))}
                       </div>
+                      {propertyStatus && <p className="history-property-status" role="status">{propertyStatus}</p>}
                     </details>
                   )}
                   {selectedHistory && (
                     <div className="history-actions">
+                      <Button type="button" disabled={!response} onClick={() => setCompareHistory((open) => !open)} aria-expanded={compareHistory}>{compareHistory ? 'Close comparison' : 'Compare with current'}</Button>
+                      <Button type="button" onClick={() => setExportConfirm((open) => !open)} aria-expanded={exportConfirm}>Export…</Button>
                       <Button type="button" onClick={() => { void pinHistory(); }}>{selectedHistory.pinned ? 'Unpin' : 'Pin'}</Button>
-                      <Button type="button" variant="danger" onClick={() => { void deleteHistory(); }}>Delete</Button>
+                      <Button type="button" variant="danger" onClick={() => setDeleteConfirm((open) => !open)} aria-expanded={deleteConfirm}>Delete…</Button>
+                    </div>
+                  )}
+                  {selectedHistory && deleteConfirm && (
+                    <div className="history-export-confirm">
+                      <p>Delete this saved run? This cannot be undone.</p>
+                      <Button type="button" onClick={() => setDeleteConfirm(false)}>Cancel</Button>
+                      <Button type="button" variant="danger" onClick={() => { setDeleteConfirm(false); void deleteHistory(); }}>Delete saved run</Button>
+                    </div>
+                  )}
+                  {selectedHistory && exportConfirm && (
+                    <div className="history-export-confirm">
+                      <p>Exporting writes this response to a file. Redaction may miss private data; review the entry before sharing.</p>
+                      <Button type="button" onClick={() => setExportConfirm(false)}>Cancel</Button>
+                      <Button type="button" variant="primary" onClick={() => {
+                        void window.desktop.exportRequestHistory(selectedHistory.id).then((value) => {
+                          const result = record(value);
+                          if (result.cancelled === true) return;
+                          const problem = resultError(result);
+                          if (problem) throw new Error(problem);
+                          setExportConfirm(false);
+                          onNotify('History exported.', 'success');
+                        }).catch((error: unknown) => onNotify(`Could not export history: ${errorMessage(error)}`, 'error'));
+                      }}>Choose file…</Button>
+                    </div>
+                  )}
+                  {selectedHistory && compareHistory && response && (
+                    <div className="history-comparison">
+                      <div><strong>Historical</strong><pre>{rawResponse}</pre></div>
+                      <div><strong>Current</strong><pre>{typeof response.body === 'string' ? response.body : JSON.stringify(response.body ?? response, null, 2)}</pre></div>
                     </div>
                   )}
                   {selectedHistory?.request ? (
@@ -4412,6 +4586,11 @@ function RequestDialog({
       {valueToUse && (
         <UseResponseValueDialog
           sourcePath={valueToUse.path}
+          sourceSegments={valueToUse.segments}
+          sourceWorkspaceId={selectedHistory?.workspaceId ?? workspaceId}
+          sourceOperationId={selectedHistory?.operationId ?? operation.operationId}
+          environmentId={environment?.environmentId || environment?.id || ''}
+          environmentName={environment?.name || ''}
           value={valueToUse.value}
           parameters={parameters.map((parameter) => parameter.name)}
           allowBody={bodyMethod}
@@ -4421,7 +4600,9 @@ function RequestDialog({
           values={values}
           onBody={onBody}
           onHeaders={onHeaders}
-          onClose={() => setValueToUse(null)}
+          onVariablesSaved={onVariablesSaved}
+          onNotify={onNotify}
+          onClose={closeValueDialog}
         />
       )}
     </div>
@@ -4430,6 +4611,11 @@ function RequestDialog({
 
 function UseResponseValueDialog({
   sourcePath,
+  sourceSegments,
+  sourceWorkspaceId,
+  sourceOperationId,
+  environmentId,
+  environmentName,
   value,
   parameters,
   allowBody,
@@ -4439,9 +4625,16 @@ function UseResponseValueDialog({
   onValues,
   onBody,
   onHeaders,
+  onVariablesSaved,
+  onNotify,
   onClose,
 }: {
   sourcePath: string;
+  sourceSegments?: string[];
+  sourceWorkspaceId: string;
+  sourceOperationId: string;
+  environmentId: string;
+  environmentName: string;
   value: unknown;
   parameters: string[];
   allowBody: boolean;
@@ -4451,29 +4644,52 @@ function UseResponseValueDialog({
   onValues: (values: Record<string, string>) => void;
   onBody: (body: string) => void;
   onHeaders: (headers: string) => void;
+  onVariablesSaved: (variables: Variable[]) => void;
+  onNotify: (message: string, severity?: Severity) => void;
   onClose: () => void;
 }) {
-  const [target, setTarget] = useState<'parameter' | 'header' | 'body'>(parameters.length > 0 ? 'parameter' : allowBody ? 'body' : 'header');
+  const [target, setTarget] = useState<'parameter' | 'header' | 'body' | 'variable'>(parameters.length > 0 ? 'parameter' : allowBody ? 'body' : 'header');
   const [parameterName, setParameterName] = useState(parameters[0] || '');
   const [headerName, setHeaderName] = useState('');
   const [bodyPath, setBodyPath] = useState(sourcePath.split('.').pop() || sourcePath);
+  const [variableName, setVariableName] = useState('');
+  const [autoUpdate, setAutoUpdate] = useState(false);
+  const [savingVariable, setSavingVariable] = useState(false);
+  const [variableError, setVariableError] = useState('');
   const dialogRef = useRef<HTMLElement | null>(null);
   const printable = typeof value === 'string' ? value : JSON.stringify(value);
   const bodyPreview = target === 'body' ? setJsonProperty(body.trim() || '{}', bodyPath, value) : null;
-  const canApply = target === 'parameter' ? !!parameterName : target === 'header' ? !!headerName.trim() : bodyPreview !== null;
+  const canApply = target === 'parameter' ? !!parameterName : target === 'header' ? !!headerName.trim()
+    : target === 'variable' ? !!variableName.trim() && !!environmentId && !!printable && !savingVariable
+      : bodyPreview !== null;
   useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialogRef.current?.querySelector<HTMLElement>('select, input, button')?.focus();
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
         event.stopImmediatePropagation();
-        onClose();
+        if (!savingVariable) onClose();
+      } else if (event.key === 'Tab' && dialogRef.current) {
+        const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'));
+        if (focusable.length === 0) return;
+        const index = focusable.indexOf(document.activeElement as HTMLElement);
+        if (event.shiftKey && index <= 0) {
+          event.preventDefault();
+          focusable[focusable.length - 1].focus();
+        } else if (!event.shiftKey && (index === focusable.length - 1 || index < 0)) {
+          event.preventDefault();
+          focusable[0].focus();
+        }
       }
     };
     window.addEventListener('keydown', closeOnEscape, true);
-    return () => window.removeEventListener('keydown', closeOnEscape, true);
-  }, [onClose]);
-  const apply = () => {
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape, true);
+      previousFocus?.focus();
+    };
+  }, [onClose, savingVariable]);
+  const apply = async () => {
     if (target === 'parameter' && parameterName) {
       onValues({ ...values, [parameterName]: printable });
     } else if (target === 'header' && headerName.trim()) {
@@ -4485,15 +4701,52 @@ function UseResponseValueDialog({
       onHeaders(next.join('\n'));
     } else if (target === 'body' && bodyPreview !== null) {
       onBody(bodyPreview);
+    } else if (target === 'variable') {
+      if (['accessToken', 'access_token'].includes(variableName.trim())) {
+        setVariableError('This name is reserved for the request access token.');
+        return;
+      }
+      setSavingVariable(true);
+      setVariableError('');
+      try {
+        const result = record(await window.desktop.saveVariable({
+          name: variableName.trim(), value: '', byEnvironment: { [environmentId]: printable },
+        }));
+        const problem = resultError(result);
+        if (problem) throw new Error(problem);
+        const saved = arrayOf<Variable>(result.variables);
+        onVariablesSaved(saved);
+        const variable = saved.find((item) => item.name.toLowerCase() === variableName.trim().toLowerCase());
+        if (!variable) throw new Error('The saved variable could not be found.');
+        if (autoUpdate && sourceSegments) {
+          try {
+            const mappingResult = record(await window.desktop.saveResponseMapping({
+              workspaceId: sourceWorkspaceId, operationId: sourceOperationId, variableId: variable.id,
+              environmentId, segments: sourceSegments,
+            }));
+            const mappingProblem = resultError(mappingResult);
+            if (mappingProblem) throw new Error(mappingProblem);
+          } catch (error) {
+            onNotify(`Variable saved, but automatic updates were not configured: ${errorMessage(error)}`, 'error');
+            onClose();
+            return;
+          }
+        }
+        onNotify(autoUpdate ? 'Variable saved with automatic updates.' : 'Variable saved.', 'success');
+      } catch (error) {
+        setVariableError(errorMessage(error));
+        setSavingVariable(false);
+        return;
+      }
     }
     onClose();
   };
   return (
-    <div className="response-value-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="response-value-scrim" role="presentation" onMouseDown={(event) => { if (!savingVariable && event.target === event.currentTarget) onClose(); }}>
       <section ref={dialogRef} className="response-value-dialog" role="dialog" aria-modal="true" aria-labelledby="response-value-title">
         <div className="request-section-head">
           <div><h3 id="response-value-title">Use response value</h3><p>{sourcePath}</p></div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Close">×</button>
+          <button type="button" className="icon-button" onClick={onClose} disabled={savingVariable} aria-label="Close">×</button>
         </div>
         <div className="response-value-source"><span>Value</span><code>{printable}</code></div>
         <Field label="Insert into">
@@ -4501,17 +4754,26 @@ function UseResponseValueDialog({
             <option value="parameter" disabled={parameters.length === 0}>Request parameter</option>
             <option value="header">Request header</option>
             <option value="body" disabled={!allowBody}>JSON body property</option>
+            <option value="variable">New variable</option>
           </select>
         </Field>
         {target === 'parameter' && <Field label="Parameter"><select value={parameterName} onChange={(event) => setParameterName(event.target.value)}>{parameters.map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>}
         {target === 'header' && <Field label="Header name"><input value={headerName} onChange={(event) => setHeaderName(event.target.value)} placeholder="X-Order-Id" /></Field>}
         {target === 'body' && <Field label="JSON path" hint="Existing nested paths are updated; missing objects are created."><input value={bodyPath} onChange={(event) => setBodyPath(event.target.value)} placeholder="order.id" /></Field>}
+        {target === 'variable' && (
+          <>
+            <Field label="Variable name" hint={`Stored locally for ${environmentName || 'the selected environment'}. Values are not encrypted.`}><input value={variableName} onChange={(event) => setVariableName(event.target.value)} placeholder="orderId" /></Field>
+            {!environmentId && <p className="field-error">Choose an environment in the request first.</p>}
+            <label className="check-row"><input type="checkbox" checked={autoUpdate} disabled={!sourceSegments?.length || !['string', 'number', 'boolean'].includes(typeof value)} onChange={(event) => setAutoUpdate(event.target.checked)} /><span><strong>Update after this API succeeds</strong><small>Only for {environmentName || 'the selected environment'}. Requests are never sent automatically. Sensitive, null, and XML properties cannot be mapped.</small></span></label>
+            {variableError && <p className="field-error" role="alert">{variableError}</p>}
+          </>
+        )}
         {target === 'body' && bodyPreview === null && <p className="field-error">The current body must be valid JSON and the target must be an object path.</p>}
         <div className="response-value-preview">
           <span>Preview</span>
-          <code>{target === 'parameter' ? `${parameterName} = ${printable}` : target === 'header' ? `${headerName || 'Header'}: ${printable}` : bodyPreview || 'Invalid JSON body'}</code>
+          <code>{target === 'parameter' ? `${parameterName} = ${printable}` : target === 'header' ? `${headerName || 'Header'}: ${printable}` : target === 'variable' ? `{{${variableName || 'variable'}}} = ${printable}` : bodyPreview || 'Invalid JSON body'}</code>
         </div>
-        <div className="dialog-actions"><Button type="button" onClick={onClose}>Cancel</Button><Button type="button" variant="primary" disabled={!canApply} onClick={apply}>Insert value</Button></div>
+        <div className="dialog-actions"><Button type="button" onClick={onClose} disabled={savingVariable}>Cancel</Button><Button type="button" variant="primary" disabled={!canApply} onClick={() => { void apply(); }}>{savingVariable ? 'Saving…' : target === 'variable' ? 'Save variable' : 'Insert value'}</Button></div>
       </section>
     </div>
   );
@@ -4867,10 +5129,22 @@ function Settings({
   const [searchInstructions, setSearchInstructions] = useState(preferences.apiSearch.instructions);
   const [historyClearArmed, setHistoryClearArmed] = useState(false);
   const [historyStatus, setHistoryStatus] = useState('');
+  const [responseMappings, setResponseMappings] = useState<ResponseMapping[]>([]);
+  const [mappingError, setMappingError] = useState('');
   const searchInstructionsRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     setSearchInstructions(preferences.apiSearch.instructions);
   }, [preferences.apiSearch.instructions]);
+  useEffect(() => {
+    if (section !== 'variables') return;
+    let active = true;
+    window.desktop.listResponseMappings().then((result) => {
+      if (active) setResponseMappings(arrayOf<ResponseMapping>(record(result).mappings));
+    }).catch((error: unknown) => {
+      if (active) setMappingError(errorMessage(error));
+    });
+    return () => { active = false; };
+  }, [section]);
   useEffect(() => {
     setProvider(String(docsSettings.provider || 'local'));
     setProviderBaseUrl(String(docsSettings.baseUrl || ''));
@@ -5177,6 +5451,26 @@ function Settings({
             <section className="settings-card">
               <div className="card-title-row"><div><h2>Variables</h2><p>Use reusable values in request inputs.</p></div><Button variant="primary" onClick={onAddVariable}>＋ Add variable</Button></div>
               {variables.length ? <div className="variable-list">{variables.map((variable) => <div className="variable-row" key={variable.id}><code>{`{{${variable.name}}}`}</code><span>{variable.value ? 'Shared value saved' : 'Environment-specific values saved'}</span><button className="text-button" type="button" onClick={() => onEditVariable(variable)}>Edit</button><button className="text-button text-danger" type="button" onClick={() => onDeleteVariable(variable)}>Remove</button></div>)}</div> : <EmptyState title="No variables yet" text="Add a variable for values you reuse across API requests." action={<Button onClick={onAddVariable}>Add variable</Button>} />}
+              {responseMappings.length > 0 && (
+                <div className="history-settings-panel">
+                  <div><h3>Automatic response updates</h3><p>Values update only after the source API succeeds in the selected environment.</p></div>
+                  {responseMappings.map((mapping) => (
+                    <div className="variable-row" key={mapping.id}>
+                      <code>{variables.find((variable) => variable.id === mapping.variableId)?.name || 'Removed variable'}</code>
+                      <span>{mapping.operationId} · {mapping.segments.join('.')} · {environments.find((environment) => (environment.environmentId || environment.id) === mapping.environmentId)?.name || 'Unavailable environment'}{mapping.lastError ? ` · ${mapping.lastError}` : ''}</span>
+                      <button type="button" className="text-button text-danger" onClick={() => {
+                        void window.desktop.deleteResponseMapping(mapping.id).then((result) => {
+                          const problem = resultError(result);
+                          if (problem) throw new Error(problem);
+                          setResponseMappings((current) => current.filter((item) => item.id !== mapping.id));
+                          setMappingError('');
+                        }).catch((error: unknown) => setMappingError(errorMessage(error)));
+                      }}>Remove mapping</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {mappingError && <p className="field-error" role="alert">{mappingError}</p>}
             </section>
           )}
           {section === 'tokens' && (
@@ -5349,7 +5643,7 @@ function Settings({
             <section className="settings-card privacy-settings">
               <div className="card-title-row"><div><h2>Privacy and data</h2><p>Reqzen is designed to keep you in control of your code and requests.</p></div></div>
               <div className="history-settings-panel">
-                <div className="card-title-row"><div><h3>Request history</h3><p>Responses are redacted before they are saved on this computer.</p></div></div>
+                <div className="card-title-row"><div><h3>Request history</h3><p>Known credentials are masked, but other private data may remain. Local history is not encrypted.</p></div></div>
                 <div className="form-grid history-settings-grid">
                   <Field label="Storage">
                     <select value={preferences.requestHistory.mode} onChange={(event) => onPreferences({
