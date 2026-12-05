@@ -11,7 +11,7 @@ const { checkRun, scrubToken } = require('./lib/runPolicy');
 const { platformWindowOptions } = require('./lib/windowOptions');
 const aiRedaction = require('./lib/aiRedaction');
 const aiFeatures = require('./lib/aiFeatures');
-const { send, requestHeaders } = require('./lib/httpRun');
+const { send, requestHeaders, bodyHeaders } = require('./lib/httpRun');
 const confirmations = require('./lib/confirmations');
 const githubScan = require('./lib/githubScan');
 const scanRules = require('./lib/scanRules');
@@ -724,6 +724,7 @@ ipcMain.handle('request:run', async (_event, run) => {
   aiRedaction.registerSecret(run && run.token, 1);
   const operation = run && run.operation ? run.operation : null;
   const runWorkspaceId = activeSnapshotId;
+  let outboundHeaders = bodyHeaders(run && run.headers, run && run.body);
   const historyInput = (result, outcome) => ({
     workspaceId: runWorkspaceId,
     environmentName: run && run.environmentName,
@@ -739,7 +740,7 @@ ipcMain.handle('request:run', async (_event, run) => {
     request: {
       method: run && run.method,
       url: run && run.url,
-      headers: run && run.headers,
+      headers: outboundHeaders,
       body: run && run.body,
     },
     response: {
@@ -773,7 +774,8 @@ ipcMain.handle('request:run', async (_event, run) => {
   }
   const started = Date.now();
   try {
-    const sentHeaders = requestHeaders(run.headers, run.token, run.noAuth);
+    outboundHeaders = bodyHeaders(run.headers, run.body);
+    const sentHeaders = requestHeaders(outboundHeaders, run.token, run.noAuth);
     const res = await send({
       method: run.method,
       url: run.url,
