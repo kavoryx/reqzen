@@ -19,7 +19,7 @@ test('a token setup needs an API, a valid field name and JSON or an empty body',
 test('token calls are bound to an approved exact endpoint origin', () => {
   assert.deepEqual(tokenFetch.checkTokenRun(run(), {}, env), []);
   assert.deepEqual(tokenFetch.checkTokenRun(run({ url: 'https://login.example.test/token' }), {}, env, 'https://login.example.test'), []);
-  assert.ok(tokenFetch.checkTokenRun(run({ url: 'https://csp.example.test/token' }), {}, env)
+  assert.ok(tokenFetch.checkTokenRun(run({ url: 'https://auth.example.test/token' }), {}, env)
     .some((problem) => problem.includes('not approved')));
   assert.ok(tokenFetch.checkTokenRun(run({
     url: 'http://localhost:8080/token', auth: 'basic', basic: 'Basic Y2xpZW50OnNlY3JldA==',
@@ -27,7 +27,7 @@ test('token calls are bound to an approved exact endpoint origin', () => {
     .some((problem) => problem.includes('authentication')));
   assert.ok(tokenFetch.checkTokenRun(run({ url: 'http://login.example.test/token' }), {}, env)
     .some((problem) => problem.includes('not approved')));
-  assert.ok(tokenFetch.checkTokenRun(run({ url: 'https://csp.example.test/token' }), {}, null)
+  assert.ok(tokenFetch.checkTokenRun(run({ url: 'https://auth.example.test/token' }), {}, null)
     .some((p) => p.includes('Choose an environment that is turned on')));
   assert.ok(tokenFetch.checkTokenRun(run({ url: 'ftp://api.example.test/token' }), {}, env).includes('Only http and https addresses can be used.'));
   assert.ok(tokenFetch.checkTokenRun(run({ confirmWrite: false }), {}, env).some((p) => p.includes('changes data')));
