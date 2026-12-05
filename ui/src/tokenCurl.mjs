@@ -18,6 +18,15 @@ function words(command) {
     } else if (c === "'" && !quote || c === '"' && !quote) {
       quote = c;
       started = true;
+    } else if (c === '\\' && !quote && (i === 0 || /\s/.test(input[i - 1]))) {
+      const sameLineContinuation = input.slice(i + 1).match(/^[ \t]+(?=(?:['"]|--?|https?:\/\/|\{|\[))/);
+      if (sameLineContinuation) {
+        i += sameLineContinuation[0].length;
+        continue;
+      }
+      if (++i >= input.length) throw new Error('The curl command ends with an incomplete escape.');
+      word += input[i];
+      started = true;
     } else if (c === '\\' && quote !== "'") {
       if (++i >= input.length) throw new Error('The curl command ends with an incomplete escape.');
       if (quote === '"' && !'"\\$`'.includes(input[i])) word += '\\';
