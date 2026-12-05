@@ -39,6 +39,26 @@ test('sends HTTP requests to local development servers', async (t) => {
   assert.equal(response.body, 'local response');
 });
 
+test('explains when an HTTPS address points to a plain HTTP server', async (t) => {
+  const server = http.createServer((_req, res) => res.end('plain HTTP'));
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+
+  const address = server.address();
+  await assert.rejects(
+    send({
+      method: 'GET',
+      url: `https://127.0.0.1:${address.port}/health`,
+      headers: {},
+      body: null,
+    }),
+    /change the environment address from https:\/\/ to http:\/\//,
+  );
+});
+
 test('sends the finalized request body and media type for write methods', async (t) => {
   const received = [];
   const server = http.createServer((req, res) => {
