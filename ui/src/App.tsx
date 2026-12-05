@@ -4995,12 +4995,20 @@ function RequestDialog({
     return lines.join(' \\\n');
   }, [body, headers, operation.httpMethod, parameters, requestUrl, useAccessToken, values]);
   const [copyState, setCopyState] = useState<'idle' | 'response' | 'curl'>('idle');
+  const [authOpen, setAuthOpen] = useState(true);
+  const [requestSplit, setRequestSplit] = useState(52);
+  const [requestWidth, setRequestWidth] = useState<number | null>(null);
+  const [requestRight, setRequestRight] = useState(0);
   const [requestHeight, setRequestHeight] = useState<number | null>(null);
   const [requestBottom, setRequestBottom] = useState(0);
   const resizeStart = useRef<{ pointerY: number; height: number; bottom: number; edge: 'top' | 'bottom' } | null>(null);
+  const widthResizeStart = useRef<{ pointerX: number; width: number; right: number; edge: 'left' | 'right' } | null>(null);
+  const splitResizeStart = useRef<{ pointerX: number; split: number } | null>(null);
   const requestPanelRef = useRef<HTMLElement | null>(null);
   const maximumRequestHeight = () => Math.max(320, window.innerHeight - (window.desktop.platform === 'win' ? 64 : 16));
   const minimumRequestHeight = () => Math.min(360, maximumRequestHeight());
+  const maximumRequestWidth = () => Math.max(320, window.innerWidth - 16);
+  const minimumRequestWidth = () => Math.min(720, maximumRequestWidth());
   const availableRequestHeight = () => maximumRequestHeight() - requestBottom;
   const resizeRequest = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!resizeStart.current) return;
@@ -5025,6 +5033,38 @@ function RequestDialog({
     if (!panel) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     resizeStart.current = { pointerY: event.clientY, height: panel.getBoundingClientRect().height, bottom: requestBottom, edge };
+  };
+  const resizeRequestWidth = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!widthResizeStart.current) return;
+    const delta = event.clientX - widthResizeStart.current.pointerX;
+    const { edge, width, right } = widthResizeStart.current;
+    if (edge === 'left') {
+      setRequestWidth(Math.min(maximumRequestWidth() - right, Math.max(minimumRequestWidth(), width - delta)));
+      return;
+    }
+    const nextWidth = Math.min(maximumRequestWidth(), Math.max(minimumRequestWidth(), width + delta));
+    setRequestWidth(nextWidth);
+    setRequestRight(Math.max(0, right - (nextWidth - width)));
+  };
+  const startRequestWidthResize = (event: ReactPointerEvent<HTMLDivElement>, edge: 'left' | 'right') => {
+    event.preventDefault();
+    const panel = requestPanelRef.current;
+    if (!panel) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    widthResizeStart.current = { pointerX: event.clientX, width: panel.getBoundingClientRect().width, right: requestRight, edge };
+  };
+  const resizeRequestSplit = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!splitResizeStart.current) return;
+    const panelWidth = requestPanelRef.current?.getBoundingClientRect().width ?? 960;
+    const usableWidth = Math.max(1, panelWidth - 10);
+    const deltaPercent = ((event.clientX - splitResizeStart.current.pointerX) / usableWidth) * 100;
+    const minPercent = Math.min(42, Math.max(28, (320 / usableWidth) * 100));
+    setRequestSplit(Math.min(100 - minPercent, Math.max(minPercent, splitResizeStart.current.split + deltaPercent)));
+  };
+  const startRequestSplitResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    splitResizeStart.current = { pointerX: event.clientX, split: requestSplit };
   };
   const copyText = async (value: string, kind: 'response' | 'curl') => {
     try {
@@ -5098,10 +5138,30 @@ function RequestDialog({
         aria-modal="true"
         aria-labelledby="request-title"
         style={{
+          ...(requestWidth === null ? {} : { width: `${requestWidth}px` }),
+          ...(requestRight > 0 ? { marginRight: `${requestRight}px` } : {}),
           ...(requestHeight === null ? {} : { height: `${requestHeight}px` }),
           ...(requestBottom > 0 ? { marginBottom: `${requestBottom}px` } : {}),
         }}
       >
+        <div
+          className="request-width-resizer request-width-resizer-left"
+          role="separator"
+          aria-label="Resize request builder from left"
+          aria-orientation="vertical"
+          tabIndex={0}
+          onPointerDown={(event) => startRequestWidthResize(event, 'left')}
+          onPointerMove={resizeRequestWidth}
+          onPointerUp={() => { widthResizeStart.current = null; }}
+          onPointerCancel={() => { widthResizeStart.current = null; }}
+          onDoubleClick={() => { setRequestWidth(null); setRequestRight(0); }}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            const current = requestPanelRef.current?.getBoundingClientRect().width ?? 960;
+            setRequestWidth(Math.min(maximumRequestWidth(), Math.max(minimumRequestWidth(), current + (event.key === 'ArrowLeft' ? 32 : -32))));
+          }}
+        />
         <div
           className="request-height-resizer"
           role="separator"
@@ -5135,7 +5195,10 @@ function RequestDialog({
           <Button variant="primary" disabled={busy || !environment} onClick={onSend}>{busy ? 'Sending…' : 'Send'} <span className="send-shortcut">{sendShortcut}</span></Button>
         </div>
         <div className="request-context"><strong>{operation.summary || operation.pathTemplate}</strong><span>{operation.description || 'Review the inputs below before sending.'}</span></div>
-        <div className="request-content">
+        <div
+          className="request-content"
+          style={{ '--request-column': `${requestSplit}fr`, '--response-column': `${100 - requestSplit}fr` } as CSSProperties}
+        >
           <section className="request-section">
             <div className="request-section-head">
               <div><h3>Request settings</h3><p>Values are used for this request only.</p></div>
@@ -5212,29 +5275,53 @@ function RequestDialog({
                 <input required={parameter.required === true} aria-required={parameter.required === true} value={values[parameter.name] || ''} onChange={(event) => onValues({ ...values, [parameter.name]: event.target.value })} placeholder={parameter.schema?.type || 'Enter a value'} />
               </Field>
             ))}
-            <div className="token-generator">
-              <div className="token-generator-head">
-                <div><strong>Authentication</strong><small>Choose whether this request sends a bearer access token. The server decides whether authentication is required.</small></div>
-              </div>
-              <div className="token-generator-controls">
-                <select aria-label="Authentication" value={useAccessToken ? 'bearer' : 'none'} onChange={(event) => onUseAccessToken(event.target.value === 'bearer')}>
-                  <option value="none">No Access Token</option>
-                  <option value="bearer">Access Token (Bearer)</option>
-                </select>
-                <select aria-label="Token type" value={selectedTokenTypeId} onChange={(event) => setSelectedTokenTypeId(event.target.value)} disabled={!useAccessToken || tokenTypes.length === 0}>
-                  <option value="">Choose token type</option>
-                  {tokenTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-                <Button type="button" onClick={() => { void generateToken(); }} disabled={!useAccessToken || !selectedTokenTypeId || !environment || generatingToken}>{generatingToken ? 'Generating…' : 'Generate token'}</Button>
-              </div>
-              {useAccessToken ? (
-                <div className="token-input-row">
-                  <input type="password" aria-label="Access token" spellCheck={false} value={token} onChange={(event) => onToken(event.target.value)} autoComplete="off" placeholder="Generated or pasted access token" />
-                  <Button type="button" onClick={() => { void copyToken(); }} disabled={!token}>Copy</Button>
+            <details
+              className={`token-generator authentication-panel${useAccessToken ? ' authentication-enabled' : ''}`}
+              open={authOpen}
+              onToggle={(event) => setAuthOpen(event.currentTarget.open)}
+            >
+              <summary className="authentication-summary">
+                <span className="authentication-icon" aria-hidden="true">{useAccessToken ? '◆' : '◇'}</span>
+                <span className="authentication-copy">
+                  <strong>Authentication</strong>
+                  <small>Secure credentials for this request only</small>
+                </span>
+                <span className={`authentication-state${useAccessToken ? ' enabled' : ''}`}>{useAccessToken ? 'Bearer' : 'None'}</span>
+                <span className="authentication-chevron" aria-hidden="true">⌄</span>
+              </summary>
+              <div className="authentication-body">
+                <div className="token-generator-controls authentication-controls">
+                  <label className="authentication-control">
+                    <span>Authentication type</span>
+                    <select value={useAccessToken ? 'bearer' : 'none'} onChange={(event) => onUseAccessToken(event.target.value === 'bearer')}>
+                      <option value="none">No authentication</option>
+                      <option value="bearer">Bearer token</option>
+                    </select>
+                  </label>
+                  <label className="authentication-control">
+                    <span>Token source</span>
+                    <select value={selectedTokenTypeId} onChange={(event) => setSelectedTokenTypeId(event.target.value)} disabled={!useAccessToken || tokenTypes.length === 0}>
+                      <option value="">{tokenTypes.length ? 'Choose token type' : 'No token types configured'}</option>
+                      {tokenTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                  </label>
+                  <div className="authentication-generate">
+                    <span aria-hidden="true">&nbsp;</span>
+                    <Button type="button" onClick={() => { void generateToken(); }} disabled={!useAccessToken || !selectedTokenTypeId || !environment || generatingToken}>{generatingToken ? 'Generating…' : 'Generate token'}</Button>
+                  </div>
                 </div>
-              ) : <small className="token-status">No Authorization header will be added by Reqzen.</small>}
-              {tokenStatus && <small className={tokenStatus.toLowerCase().includes('successfully') || tokenStatus.toLowerCase().includes('copied') ? 'token-status success' : 'token-status'}>{tokenStatus}</small>}
-            </div>
+                {useAccessToken ? (
+                  <label className="authentication-token-field">
+                    <span>Access token</span>
+                    <div className="token-input-row">
+                      <input type="password" spellCheck={false} value={token} onChange={(event) => onToken(event.target.value)} autoComplete="off" placeholder="Paste an existing token or generate one above" />
+                      <Button type="button" onClick={() => { void copyToken(); }} disabled={!token}>{tokenStatus === 'Access token copied.' ? 'Copied' : 'Copy'}</Button>
+                    </div>
+                  </label>
+                ) : <small className="token-status neutral">Reqzen will not add an Authorization header.</small>}
+                {tokenStatus && <small className={tokenStatus.toLowerCase().includes('successfully') || tokenStatus.toLowerCase().includes('copied') ? 'token-status success' : 'token-status'}>{tokenStatus}</small>}
+              </div>
+            </details>
             <Field label="Additional headers" hint="One header per line, in Name: value format.">
               <textarea rows={3} value={headers} onChange={(event) => onHeaders(event.target.value)} placeholder="Accept: application/json" />
             </Field>
@@ -5245,6 +5332,26 @@ function RequestDialog({
               </select></Field>
             )}
           </section>
+          <div
+            className="request-pane-resizer"
+            role="separator"
+            aria-label="Resize request and response panes"
+            aria-orientation="vertical"
+            aria-valuemin={28}
+            aria-valuemax={72}
+            aria-valuenow={Math.round(requestSplit)}
+            tabIndex={0}
+            onPointerDown={startRequestSplitResize}
+            onPointerMove={resizeRequestSplit}
+            onPointerUp={() => { splitResizeStart.current = null; }}
+            onPointerCancel={() => { splitResizeStart.current = null; }}
+            onDoubleClick={() => setRequestSplit(52)}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+              event.preventDefault();
+              setRequestSplit((split) => Math.min(72, Math.max(28, split + (event.key === 'ArrowRight' ? 2 : -2))));
+            }}
+          ><span aria-hidden="true" /></div>
           <section className="response-section" aria-live="polite">
             <div className="request-section-head response-section-title">
               <div>
@@ -5452,6 +5559,24 @@ function RequestDialog({
               Math.max(minimumRequestHeight(), current + appliedDelta)));
           }}
         ><span aria-hidden="true" /></div>
+        <div
+          className="request-width-resizer request-width-resizer-right"
+          role="separator"
+          aria-label="Resize request builder from right"
+          aria-orientation="vertical"
+          tabIndex={0}
+          onPointerDown={(event) => startRequestWidthResize(event, 'right')}
+          onPointerMove={resizeRequestWidth}
+          onPointerUp={() => { widthResizeStart.current = null; }}
+          onPointerCancel={() => { widthResizeStart.current = null; }}
+          onDoubleClick={() => { setRequestWidth(null); setRequestRight(0); }}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            const current = requestPanelRef.current?.getBoundingClientRect().width ?? 960;
+            setRequestWidth(Math.min(maximumRequestWidth(), Math.max(minimumRequestWidth(), current + (event.key === 'ArrowRight' ? 32 : -32))));
+          }}
+        />
       </section>
       {valueToUse && (
         <UseResponseValueDialog
