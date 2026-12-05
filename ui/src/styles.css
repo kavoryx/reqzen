@@ -435,12 +435,31 @@ code, pre, kbd { font-family: ui-monospace, "SF Mono", "Cascadia Code", Consolas
 .code-editor { font-family: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace !important; line-height: 1.55 !important; tab-size: 2; }
 .custom-request-mode { margin: 2px 0 14px; }
 .curl-import { display: flex; flex-direction: column; }
-.token-editor-fields { min-width: 0; padding: 0; margin: 0; border: 0; }
+.token-editor-fields { display: grid; min-width: 0; gap: 14px; padding: 0; margin: 0; border: 0; }
 .token-curl-panel { margin: 10px 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .token-curl-panel > strong { font-size: 11px; }
 .token-curl-panel > p { color: var(--muted); font-size: 10px; line-height: 1.5; }
-.token-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.token-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .token-test-success { color: var(--success); font-size: 10px; }
+.token-type-dialog { width: min(720px, 100%); max-height: min(820px, calc(100vh - 48px)); padding: 0; overflow: hidden; }
+.token-type-dialog .dialog-header { position: sticky; z-index: 2; top: 0; margin: 0; padding: 20px 22px 16px; border-bottom: 1px solid var(--border); background: var(--raised); }
+.token-type-dialog .dialog-header h2 { font-size: 18px; }
+.token-type-dialog .dialog-header p { max-width: 560px; font-size: 11px; }
+.token-type-form { max-height: calc(min(820px, 100vh - 48px) - 77px); overflow: auto; padding: 18px 22px 0; }
+.token-form-section { display: grid; gap: 2px; padding: 17px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-1); }
+.token-form-section .field { margin: 10px 0; }
+.token-section-heading { display: flex; gap: 11px; align-items: flex-start; margin-bottom: 3px; }
+.token-section-step { display: grid; width: 24px; height: 24px; flex: 0 0 24px; place-items: center; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 750; }
+.token-section-heading h3 { margin: 0; font-size: 13px; font-weight: 720; }
+.token-section-heading p { margin: 3px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.token-request-grid { grid-template-columns: 120px minmax(0, 1fr); }
+.token-import-action { display: flex; justify-content: flex-end; margin-top: -4px; }
+.token-test-section { border-color: color-mix(in srgb, var(--accent) 28%, var(--border)); background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); }
+.token-test-section .button-primary { min-width: 156px; }
+.token-test-hint { margin: 8px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.token-dialog-actions { position: sticky; z-index: 2; bottom: 0; align-items: center; margin: 18px -22px 0; padding: 14px 22px; border-top: 1px solid var(--border); background: var(--raised); }
+.token-dialog-actions > span { margin-right: auto; color: var(--muted); font-size: 10px; }
+.required-asterisk { color: var(--danger); }
 .share-group { min-width: 0; margin: 8px 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
 .share-group legend { padding: 0 4px; font-size: 11px; font-weight: 700; }
 .share-select-actions { display: flex; gap: 12px; margin-bottom: 6px; }
@@ -527,6 +546,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .dialog-scrim, .request-scrim, .palette-scrim { position: fixed; z-index: 10; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgb(16 22 32 / 38%); backdrop-filter: blur(2px); }
 .dialog { width: min(460px, 100%); max-height: min(720px, calc(100vh - 48px)); overflow: auto; padding: 19px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--raised); box-shadow: var(--shadow-3); animation: dialog-in 150ms ease-out; }
 .wide-dialog { width: min(590px, 100%); }
+.token-type-dialog { width: min(720px, 100%); }
 .dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
 .dialog-header h2 { margin: 0; font-size: 16px; font-weight: 710; letter-spacing: -.3px; }
 .dialog-header p { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
@@ -1072,6 +1092,13 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
     border-radius: 12px;
   }
   .dialog { padding: 16px; }
+  .token-type-dialog { padding: 0; }
+  .token-type-dialog .dialog-header { padding: 17px 16px 14px; }
+  .token-type-form { max-height: calc(100dvh - 98px); padding: 14px 16px 0; }
+  .token-form-section { padding: 14px; }
+  .token-request-grid { grid-template-columns: 1fr; }
+  .token-dialog-actions { margin-right: -16px; margin-left: -16px; padding: 12px 16px; }
+  .token-dialog-actions > span { width: 100%; }
   .form-grid { grid-template-columns: 1fr; gap: 0; }
   .project-row { align-items: flex-start; flex-wrap: wrap; }
   .project-count { width: 100%; margin-left: 24px; }

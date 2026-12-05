@@ -36,8 +36,11 @@ test('token calls are bound to an approved exact endpoint origin', () => {
 
 test('a separately hosted token endpoint requires explicit approval', () => {
   assert.deepEqual(tokenFetch.checkTokenRun(run({ url: 'https://login.example.test/oauth/token' }), {}, env, 'https://login.example.test'), []);
+  assert.deepEqual(tokenFetch.checkTokenRun(run({ url: 'https://login.example.test/oauth/token' }), null, null, 'https://login.example.test', true), []);
   assert.ok(tokenFetch.checkTokenRun(run({ url: 'https://login.example.test/oauth/token' }), {}, env)
     .some((problem) => problem.includes('not approved')));
+  assert.ok(tokenFetch.checkTokenRun(run({ url: 'https://other.example.test/oauth/token' }), null, null, 'https://login.example.test', true)
+    .some((problem) => problem.includes('changed while')));
 });
 
 test('a manually configured token endpoint does not need a catalog', () => {
