@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
 const { send, requestHeaders } = require('../lib/httpRun');
+const { serializeRequestBody } = require('../lib/requestBody');
 
 test('adds bearer auth only when access-token auth is selected', () => {
   assert.deepEqual(requestHeaders({ Accept: 'application/json' }, 'secret', false), {
@@ -36,6 +37,42 @@ test('sends HTTP requests to local development servers', async (t) => {
   });
   assert.equal(response.status, 200);
   assert.equal(response.body, 'local response');
+});
+
+test('sends the finalized request body and media type for write methods', async (t) => {
+  const received = [];
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      received.push({
+        method: req.method,
+        contentType: req.headers['content-type'],
+        body: Buffer.concat(chunks).toString(),
+      });
+      res.end('ok');
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const address = server.address();
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    const serialized = await serializeRequestBody({ mode: 'raw', value: '{"enabled":true}', mediaType: 'application/json' });
+    await send({
+      method,
+      url: `http://127.0.0.1:${address.port}/items`,
+      headers: { 'Content-Type': serialized.contentType },
+      body: serialized.body,
+    });
+  }
+  assert.deepEqual(received, ['POST', 'PUT', 'PATCH', 'DELETE'].map((method) => ({
+    method,
+    contentType: 'application/json',
+    body: '{"enabled":true}',
+  })));
 });
 
 test('refuses unsupported request protocols in the transport', async () => {
