@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('desktop', {
   saveSnapshotCustomFields: (input) => ipcRenderer.invoke('snapshot:saveCustomFields', input),
   lastSnapshot: () => ipcRenderer.invoke('snapshot:last'),
   runRequest: (run) => ipcRenderer.invoke('request:run', run),
+  pickRequestFile: () => ipcRenderer.invoke('request:filePick'),
   listRequestHistory: (input) => ipcRenderer.invoke('history:list', input),
   listRecentApis: (input) => ipcRenderer.invoke('history:recent', input),
   hideRecentApi: (key) => ipcRenderer.invoke('history:hideRecent', { key }),

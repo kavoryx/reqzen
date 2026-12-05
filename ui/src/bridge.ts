@@ -11,6 +11,7 @@ export interface DesktopBridge {
   saveSnapshotCustomFields: (input: Record<string, unknown>) => Promise<unknown>;
   lastSnapshot: () => Promise<{ id: string; name: string; text: string } | { problem: string } | null>;
   runRequest: (run: Record<string, unknown>) => Promise<unknown>;
+  pickRequestFile: () => Promise<unknown>;
   listRequestHistory: (input: Record<string, unknown>) => Promise<unknown>;
   listRecentApis: (input?: Record<string, unknown>) => Promise<unknown>;
   hideRecentApi: (key: string) => Promise<unknown>;

@@ -40,6 +40,7 @@ const preferences = require('./lib/preferences');
 const requestHistory = require('./lib/requestHistory');
 const responseMappings = require('./lib/responseMappings');
 const snapshotMerge = require('./lib/snapshotMerge');
+const requestBody = require('./lib/requestBody');
 
 // The user's own environments, kept in the app's data folder on this computer. Set once the app is ready.
 let envFile = null;
@@ -57,6 +58,7 @@ let historyStoreError = '';
 let recentHiddenFile = null;
 let responseMappingsFile = null;
 const failedResponseMappings = new Map();
+const pickedRequestFiles = new Map();
 const readRecentHidden = () => {
   if (!recentHiddenFile) return [];
   try {
@@ -718,12 +720,51 @@ function safeParse(text) {
   }
 }
 
+const requestFileContentType = (fileName) => {
+  const extension = path.extname(fileName).toLowerCase();
+  return {
+    '.json': 'application/json',
+    '.xml': 'application/xml',
+    '.txt': 'text/plain; charset=utf-8',
+    '.html': 'text/html; charset=utf-8',
+    '.htm': 'text/html; charset=utf-8',
+    '.csv': 'text/csv; charset=utf-8',
+    '.pdf': 'application/pdf',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.svg': 'image/svg+xml',
+    '.zip': 'application/zip',
+  }[extension] || 'application/octet-stream';
+};
+
+ipcMain.handle('request:filePick', async () => {
+  const picked = await dialog.showOpenDialog({ properties: ['openFile'] });
+  if (picked.canceled || !picked.filePaths[0]) return { ok: false, cancelled: true };
+  try {
+    const filePath = picked.filePaths[0];
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return { ok: false, problems: ['Choose a regular file.'] };
+    const id = `file:${crypto.randomUUID()}`;
+    const name = path.basename(filePath);
+    pickedRequestFiles.set(id, { path: filePath, name, size: stat.size, contentType: requestFileContentType(name) });
+    if (pickedRequestFiles.size > 50) pickedRequestFiles.delete(pickedRequestFiles.keys().next().value);
+    return { ok: true, id, name, size: stat.size, contentType: requestFileContentType(name) };
+  } catch (error) {
+    return { ok: false, problems: [error instanceof Error ? error.message : 'The file could not be selected.'] };
+  }
+});
+
 // Sends one request. The page supplies the built request and the token; the main process checks everything first.
 ipcMain.handle('request:run', async (_event, run) => {
   aiRedaction.registerSensitiveValues(run);
   aiRedaction.registerSecret(run && run.token, 1);
   const operation = run && run.operation ? run.operation : null;
   const runWorkspaceId = activeSnapshotId;
+  let effectiveHeaders = (run && run.headers) || {};
+  let bodyPreview = typeof (run && run.body) === 'string' ? run.body : '';
+  let bodyMetadata = { mode: 'none', size: 0 };
   const historyInput = (result, outcome) => ({
     workspaceId: runWorkspaceId,
     environmentName: run && run.environmentName,
@@ -739,8 +780,9 @@ ipcMain.handle('request:run', async (_event, run) => {
     request: {
       method: run && run.method,
       url: run && run.url,
-      headers: run && run.headers,
-      body: run && run.body,
+      headers: effectiveHeaders,
+      body: bodyPreview,
+      bodyMetadata,
     },
     response: {
       status: result.status,
@@ -767,18 +809,47 @@ ipcMain.handle('request:run', async (_event, run) => {
   };
   const envForRun = currentView().environments.find((e) => e.environmentId === (run && run.environmentId));
   const confirmRequired = envForRun ? confirmations.requiredFor(savedConfirmations(), envForRun, run && run.method) : true;
-  const { problems, production } = checkRun(currentView(), { ...run, confirmRequired }, operation);
+  let serialized;
+  try {
+    serialized = await requestBody.serializeRequestBody(run && run.body, {
+      headers: run && run.headers,
+      operation,
+      resolveFile: async (id) => {
+        const selected = pickedRequestFiles.get(id);
+        if (!selected) throw new Error('The selected file is no longer available. Choose it again.');
+        const stat = await fs.promises.stat(selected.path);
+        if (!stat.isFile()) throw new Error('The selected file is no longer a regular file.');
+        if (stat.size > requestBody.MAX_FILE_BYTES) throw new Error('The selected file is larger than 8 MB.');
+        const buffer = await fs.promises.readFile(selected.path);
+        return { buffer, name: selected.name, size: buffer.length, contentType: selected.contentType };
+      },
+    });
+  } catch (error) {
+    const problems = [error instanceof Error ? error.message : 'The request body is not valid.'];
+    return rememberRun({ ok: false, problems, status: null, durationMs: 0, headers: {}, body: '' }, 'validation-error');
+  }
+  effectiveHeaders = { ...(run && run.headers) };
+  const contentTypeName = Object.keys(effectiveHeaders).find((name) => name.toLowerCase() === 'content-type');
+  if (serialized.metadata.boundary && contentTypeName) {
+    effectiveHeaders[contentTypeName] = serialized.contentType;
+  } else if (serialized.contentType && !contentTypeName) {
+    effectiveHeaders['Content-Type'] = serialized.contentType;
+  }
+  bodyPreview = serialized.preview;
+  bodyMetadata = serialized.metadata;
+  const preparedRun = { ...run, body: serialized.body, bodySize: serialized.metadata.size, headers: effectiveHeaders };
+  const { problems, production } = checkRun(currentView(), { ...preparedRun, confirmRequired }, operation);
   if (problems.length > 0) {
     return rememberRun({ ok: false, problems, status: null, durationMs: 0, headers: {}, body: '' }, 'validation-error');
   }
   const started = Date.now();
   try {
-    const sentHeaders = requestHeaders(run.headers, run.token, run.noAuth);
+    const sentHeaders = requestHeaders(effectiveHeaders, run.token, run.noAuth);
     const res = await send({
       method: run.method,
       url: run.url,
       headers: sentHeaders,
-      body: run.body,
+      body: serialized.body,
       policy: envForRun ? { origin: envForRun.baseUrl, allowPrivate: true } : null,
     });
     const headers = Object.fromEntries(Object.entries(res.headers).map(([k, v]) => [k, scrubToken(v, run.token)]));
@@ -790,6 +861,15 @@ ipcMain.handle('request:run', async (_event, run) => {
       headers,
       body: scrubToken(res.body, run.token),
     };
+    if (res.status === 415) {
+      const accepted = requestBody.requestBodyContentTypes(operation);
+      const sentType = effectiveHeaders['Content-Type']
+        || Object.entries(effectiveHeaders).find(([name]) => name.toLowerCase() === 'content-type')?.[1]
+        || '(not provided)';
+      result.problems = [
+        `The server rejected the request media type. Reqzen sent ${sentType}${accepted.length ? `, but the operation declares ${accepted.join(', ')}` : ''}. Edit the body type or explicit Content-Type and retry.`,
+      ];
+    }
     if (res.status >= 200 && res.status < 300 && responseMappingsFile && variablesFile) {
       try {
         const mappings = responseMappings.load(responseMappingsFile);
