@@ -1,5 +1,5 @@
 // Electron main process. It owns the file dialog, file reading, and the only network calls the app makes:
-// one checked request at a time, to hosts listed in configured environments (see lib/runPolicy.js).
+// one checked request at a time, to approved environment or token endpoint origins (see lib/runPolicy.js).
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session } = require('electron');
 
 // Keep the data folder that earlier versions used, so saved environments and the last snapshot survive the rename.
@@ -1858,6 +1858,7 @@ async function runTokenCall(input) {
   const config = savedType ? { ...savedType, environmentId: supplied.environmentId, bearer: supplied.bearer,
     confirmWrite: supplied.confirmWrite, confirmInsecure: supplied.confirmInsecure, acceptIncomplete: supplied.acceptIncomplete }
     : supplied;
+  const preview = !savedType && supplied.preview === true;
   const env = view.environments.find((e) => e.environmentId === config.environmentId);
   if (config.validateConfig === true) {
     const checked = tokenFetch.validateTokenType({ ...config, mode: 'request' });
@@ -1881,8 +1882,15 @@ async function runTokenCall(input) {
   }
   const secrets = [bearer, ...basicSecrets(basic)];
   for (const secret of secrets) aiRedaction.registerSecret(secret, 1);
-  const approvedOrigin = savedType && savedType.url ? new URL(savedType.url).origin : '';
-  const problems = tokenFetch.checkTokenRun(run, config.operation, env, approvedOrigin);
+  let approvedOrigin = savedType && savedType.url ? new URL(savedType.url).origin : '';
+  if (preview) {
+    try {
+      approvedOrigin = new URL(config.url).origin;
+    } catch {
+      approvedOrigin = '';
+    }
+  }
+  const problems = tokenFetch.checkTokenRun(run, config.operation, env, approvedOrigin, preview);
   if (problems.length > 0) return { ok: false, stage: 'check', problems };
   // The access token and Basic credential are added here, after the checks, so a request cannot set them by itself.
   const sent = run.auth === 'bearer' ? { ...run.headers, Authorization: `Bearer ${bearer}` }
@@ -1897,7 +1905,7 @@ async function runTokenCall(input) {
   try {
     res = await send({
       method: run.method, url: run.url, headers: sent, body: run.body,
-      policy: env ? { origin: approvedOrigin || env.baseUrl, allowPrivate: true } : null,
+      policy: approvedOrigin || env ? { origin: approvedOrigin || env.baseUrl, allowPrivate: true } : null,
     });
   } catch (err) {
     const code = err && err.code ? `${err.code}: ` : '';
@@ -1912,7 +1920,7 @@ async function runTokenCall(input) {
   if (!got.ok) return { ok: false, stage: 'field', status: res.status, problems: [got.problem], responseExcerpt, requestSummary };
   aiRedaction.registerSecret(got.token, 1);
   return {
-    ok: true, status: res.status, token: got.token, tokenLength: got.token.length, production: env.production === true,
+    ok: true, status: res.status, token: got.token, tokenLength: got.token.length, production: env?.production === true,
     responseExcerpt, requestSummary,
   };
 }

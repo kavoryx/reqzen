@@ -68,6 +68,21 @@ test('imports continuations when whitespace surrounds the backslash', async () =
   assert.equal(result.contentType, 'json');
 });
 
+test('imports curl continuations from Unix, PowerShell and Windows command prompts', async () => {
+  const { parseTokenCurl } = await helpers;
+  const variants = [
+    "curl 'https://auth.example.test/token' \\ \r\n  --header 'Accept: application/json'",
+    "curl 'https://auth.example.test/token' `\r\n\t--header 'Accept: application/json'",
+    "curl 'https://auth.example.test/token' ^ \r\n  --header 'Accept: application/json'",
+    "curl 'https://auth.example.test/token' \\\u2028  --header 'Accept: application/json'",
+  ];
+  for (const command of variants) {
+    const result = parseTokenCurl(command);
+    assert.equal(result.url, 'https://auth.example.test/token');
+    assert.equal(result.headers, 'Accept: application/json');
+  }
+});
+
 test('copied empty-body requests retain their explicit method and content type', async () => {
   const { parseTokenCurl, tokenCurl } = await helpers;
   const command = tokenCurl({ method: 'GET', url: 'https://auth.example.test/token', headers: '', body: '', contentType: 'json', auth: 'none', basic: '' });

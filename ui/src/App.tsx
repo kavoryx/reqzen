@@ -788,12 +788,9 @@ function Dialog({
 }
 
 function TokenTypeDialog({
-  initial, environments, defaultEnvironmentId, tokensByEnvironment, onSave, onClose,
+  initial, onSave, onClose,
 }: {
   initial: TokenType;
-  environments: Environment[];
-  defaultEnvironmentId: string;
-  tokensByEnvironment: Record<string, string>;
   onSave: (config: TokenCurlConfig & { name: string; tokenField: string }) => Promise<void>;
   onClose: () => void;
 }) {
@@ -812,14 +809,36 @@ function TokenTypeDialog({
   const [copiedCurl, setCopiedCurl] = useState('');
   const [message, setMessage] = useState('');
   const [messageError, setMessageError] = useState(false);
-  const [environmentId, setEnvironmentId] = useState(defaultEnvironmentId);
-  const [confirmed, setConfirmed] = useState(false);
   const [convertLegacy, setConvertLegacy] = useState(false);
   const [busy, setBusy] = useState(false);
-  const environment = environments.find((item) => (item.environmentId || item.id) === environmentId);
+  const endpointValid = useMemo(() => {
+    try {
+      const url = new URL(draft.url.trim());
+      return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }, [draft.url]);
+  const bodyValid = useMemo(() => {
+    if (draft.contentType === 'form' || !draft.body.trim()) return true;
+    try {
+      JSON.parse(draft.body);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [draft.body, draft.contentType]);
+  const basicValid = draft.auth !== 'basic' || /^Basic [A-Za-z0-9+/]+=*$/.test(draft.basic.trim());
+  const requestReady = Boolean(
+    draft.name.trim()
+    && endpointValid
+    && /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(draft.tokenField.trim())
+    && bodyValid
+    && basicValid
+  );
+  const canTest = requestReady && draft.auth !== 'bearer';
   const update = (patch: Partial<typeof draft>) => {
     setDraft((current) => ({ ...current, ...patch }));
-    setConfirmed(false);
     setCopiedCurl('');
     setMessage('');
   };
@@ -850,15 +869,14 @@ function TokenTypeDialog({
     }
   };
   const testRequest = async () => {
-    if (!environment || !confirmed) return;
+    if (!canTest) return;
     setBusy(true);
     setMessage('');
     try {
       const result = record(await window.desktop.fetchToken({
         ...draft,
-        environmentId: environment.environmentId || environment.id,
-        bearer: tokensByEnvironment[environment.environmentId || environment.id || ''] || '',
-        confirmWrite: confirmed,
+        preview: true,
+        confirmWrite: true,
         confirmInsecure: draft.url?.startsWith('http:')
           && ['bearer', 'basic'].includes(draft.auth || 'none')
           && window.confirm('This token request sends authentication over unencrypted HTTP. Continue only if you trust this exact address.'),
@@ -875,45 +893,48 @@ function TokenTypeDialog({
       setMessage(`Test failed: ${errorMessage(error)}`);
     } finally {
       setBusy(false);
-      setConfirmed(false);
     }
   };
   return (
-    <Dialog title={initial.id ? 'Edit token type' : 'Add token type'} detail="Configure a token request manually or import a curl command." onClose={onClose} className="wide-dialog">
-        <form className="dialog-form" onSubmit={(event) => { event.preventDefault(); if (initial.mode !== 'api' || convertLegacy) void onSave(draft); }}>
+    <Dialog title={initial.id ? 'Edit token type' : 'Add token type'} detail="Configure a reusable token request, or start with an existing curl command." onClose={onClose} className="wide-dialog token-type-dialog">
+        <form className="dialog-form token-type-form" onSubmit={(event) => { event.preventDefault(); if (requestReady && (initial.mode !== 'api' || convertLegacy)) void onSave(draft); }}>
           <fieldset className="token-editor-fields" disabled={busy}>
             {initial.mode === 'api' && <label className="check-row"><input type="checkbox" checked={convertLegacy} onChange={(event) => setConvertLegacy(event.target.checked)} /><span><strong>Convert this catalog-based token type to a token endpoint</strong><small>Saving replaces its catalog API configuration with the request below.</small></span></label>}
-            <Field label="Token type name"><input required value={draft.name} onChange={(event) => update({ name: event.target.value })} placeholder="Support token" /></Field>
-            <div className="token-curl-panel">
+            <section className="token-form-section">
+              <div className="token-section-heading"><span className="token-section-step">1</span><div><h3>Request details</h3><p>Name the token type and provide the exact endpoint used to request a token.</p></div></div>
+              <Field label="Token type name" required><input required autoFocus value={draft.name} onChange={(event) => update({ name: event.target.value })} placeholder="Support token" /></Field>
+              <div className="form-grid token-request-grid">
+                <Field label="Method" required><select value={draft.method} onChange={(event) => update({ method: event.target.value })}>{methods.filter((method) => !['HEAD', 'OPTIONS'].includes(method)).map((method) => <option key={method}>{method}</option>)}</select></Field>
+                <Field label="Token endpoint" required hint={draft.url.trim() && !endpointValid ? 'Enter a valid HTTP(S) endpoint without credentials in the address.' : undefined}><input required value={draft.url} onChange={(event) => update({ url: event.target.value })} placeholder="https://auth.example.com/oauth/token" /></Field>
+              </div>
+              <div className="form-grid">
+                <Field label="Content type"><select value={draft.contentType} onChange={(event) => update({ contentType: event.target.value === 'form' ? 'form' : 'json' })}><option value="json">JSON</option><option value="form">Form</option></select></Field>
+                <Field label="Access token field" required><input required value={draft.tokenField} onChange={(event) => update({ tokenField: event.target.value })} placeholder="access_token" /></Field>
+              </div>
+            </section>
+            <section className="token-form-section token-auth-section">
+              <div className="token-section-heading"><span className="token-section-step">2</span><div><h3>Request data</h3><p>Add the headers, body, and authentication expected by your token provider.</p></div></div>
               <Field label="Import from curl" hint="Paste a command to fill the request. It is parsed locally and never executed.">
                 <textarea className="code-editor" rows={3} value={curl} onChange={(event) => setCurl(event.target.value)} placeholder="curl -X POST 'https://auth.example.com/token' -u 'client:secret' -d 'grant_type=client_credentials'" />
               </Field>
-              <Button type="button" disabled={!curl.trim()} onClick={importCurl}>Fill from curl</Button>
-            </div>
-            <div className="form-grid">
-              <Field label="Method"><select value={draft.method} onChange={(event) => update({ method: event.target.value })}>{methods.filter((method) => !['HEAD', 'OPTIONS'].includes(method)).map((method) => <option key={method}>{method}</option>)}</select></Field>
-              <Field label="Token endpoint"><input required value={draft.url} onChange={(event) => update({ url: event.target.value })} placeholder="https://auth.example.com/oauth/token" /></Field>
-            </div>
-            <div className="form-grid">
-              <Field label="Content type"><select value={draft.contentType} onChange={(event) => update({ contentType: event.target.value === 'form' ? 'form' : 'json' })}><option value="json">JSON</option><option value="form">Form</option></select></Field>
-              <Field label="Access token field"><input value={draft.tokenField} onChange={(event) => update({ tokenField: event.target.value })} /></Field>
-            </div>
-            <Field label="Request headers"><textarea rows={3} value={draft.headers} onChange={(event) => update({ headers: event.target.value })} placeholder="Accept: application/json" /></Field>
-            <Field label="Request body" hint="Headers, body and Basic credentials are stored locally with the token type."><textarea rows={5} value={draft.body} onChange={(event) => update({ body: event.target.value })} placeholder='{"client":"reqzen"}' /></Field>
-            <Field label="Send access token with this token call"><select value={draft.auth} onChange={(event) => update({ auth: event.target.value === 'basic' ? 'basic' : event.target.value === 'bearer' ? 'bearer' : 'none' })}><option value="none">None</option><option value="bearer">Bearer token from selected environment</option><option value="basic">Basic authentication</option></select></Field>
-            {draft.auth === 'basic' && <Field label="Basic credential" hint="Authorization value in the form Basic followed by the base64-encoded client ID and secret."><input type="password" autoComplete="off" value={draft.basic} onChange={(event) => update({ basic: event.target.value })} placeholder="Basic …" /></Field>}
-            <div className="token-curl-panel">
-              <strong>Test token request</strong>
-              <p>Sends this unsaved request once. The result will not replace your access token.</p>
-              <Field label="Test environment"><select value={environmentId} onChange={(event) => { setEnvironmentId(event.target.value); setConfirmed(false); setMessage(''); }}><option value="">Choose an environment</option>{environments.filter((item) => item.enabled !== false).map((item) => <option key={item.environmentId || item.id} value={item.environmentId || item.id}>{item.name}{item.production ? ' · Production' : ''}</option>)}</select></Field>
-              <label className="check-row"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /><span><strong>I confirm sending this request{environment?.production ? ' to a production environment' : ''}.</strong></span></label>
-              <div className="token-editor-actions"><Button type="button" disabled={!environmentId || !draft.url.trim() || !confirmed} onClick={() => { void testRequest(); }}>Test token request</Button><Button type="button" disabled={!draft.url.trim()} onClick={() => { void copyCurl(); }}>Copy curl</Button></div>
+              <div className="token-import-action"><Button type="button" disabled={!curl.trim()} onClick={importCurl}>Fill from curl</Button></div>
+              <Field label="Request headers"><textarea className="code-editor" rows={3} value={draft.headers} onChange={(event) => update({ headers: event.target.value })} placeholder="Accept: application/json" /></Field>
+              <Field label="Request body" hint={draft.contentType === 'json' && !bodyValid ? 'Enter a valid JSON body.' : 'Credentials and request data are stored locally with this token type.'}><textarea className="code-editor" rows={5} value={draft.body} onChange={(event) => update({ body: event.target.value })} placeholder='{"client":"reqzen"}' /></Field>
+              <Field label="Authentication"><select value={draft.auth} onChange={(event) => update({ auth: event.target.value === 'basic' ? 'basic' : event.target.value === 'bearer' ? 'bearer' : 'none' })}><option value="none">None</option><option value="bearer">Bearer token from selected environment</option><option value="basic">Basic authentication</option></select></Field>
+              {draft.auth === 'basic' && <Field label="Basic credential" required hint={draft.basic.trim() && !basicValid ? 'Use the format Basic followed by the base64-encoded client ID and secret.' : 'Authorization value in the form Basic followed by the base64-encoded credentials.'}><input required type="password" autoComplete="off" value={draft.basic} onChange={(event) => update({ basic: event.target.value })} placeholder="Basic …" /></Field>}
+            </section>
+            <section className="token-form-section token-test-section">
+              <div className="token-section-heading"><span className="token-section-step">3</span><div><h3>Test token request</h3><p>Send this exact endpoint once without saving its token value, or copy a reusable curl command.</p></div></div>
+              <div className="token-editor-actions">
+                <Button variant="primary" type="button" disabled={!canTest || busy} onClick={() => { void testRequest(); }}>{busy ? 'Testing…' : 'Test token request'}</Button>
+                <Button type="button" disabled={!requestReady} onClick={() => { void copyCurl(); }}>Copy curl</Button>
+              </div>
+              {draft.auth === 'bearer' && <p className="token-test-hint">Bearer-token testing is available after saving, because the value comes from the environment selected when the request runs.</p>}
               {copiedCurl && <Field label="Curl command" hint="This command may contain secrets."><textarea className="code-editor" readOnly rows={4} value={copiedCurl} onFocus={(event) => event.currentTarget.select()} /></Field>}
-            </div>
+            </section>
           </fieldset>
-          {busy && <p role="status">Testing token request…</p>}
           {message && <p role="status" className={messageError ? 'field-error' : 'token-test-success'}>{message}</p>}
-          <div className="dialog-actions"><Button type="button" onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" disabled={busy || (initial.mode === 'api' && !convertLegacy)}>Save token type</Button></div>
+          <div className="dialog-actions token-dialog-actions"><span>{requestReady ? 'All required details are complete.' : 'Complete the required fields to continue.'}</span><Button type="button" onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" disabled={busy || !requestReady || (initial.mode === 'api' && !convertLegacy)}>Save token type</Button></div>
         </form>
     </Dialog>
   );
@@ -3373,9 +3394,6 @@ function App() {
       {tokenEditor && (
         <TokenTypeDialog
           initial={tokenEditor}
-          environments={environments}
-          defaultEnvironmentId={activeEnvironmentId}
-          tokensByEnvironment={tokensByEnvironment}
           onSave={saveTokenType}
           onClose={() => setTokenEditor(null)}
         />

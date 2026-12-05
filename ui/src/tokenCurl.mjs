@@ -1,8 +1,9 @@
 function words(command) {
   const input = command
-    .replace(/[ \t]*\\[ \t]*(?:\r\n|\n|\r)/g, ' ')
-    .replace(/[ \t]*`[ \t]*(?:\r\n|\n|\r)/g, ' ')
-    .replace(/[ \t]*\^[ \t]*(?:\r\n|\n|\r)/g, ' ');
+    .replace(/\uFEFF/g, '')
+    .replace(/[ \t]*\\[^\S\r\n]*(?:\r\n|\n|\r|\u2028|\u2029)/g, ' ')
+    .replace(/[ \t]*`[^\S\r\n]*(?:\r\n|\n|\r|\u2028|\u2029)/g, ' ')
+    .replace(/[ \t]*\^[^\S\r\n]*(?:\r\n|\n|\r|\u2028|\u2029)/g, ' ');
   const result = [];
   let word = '';
   let started = false;
