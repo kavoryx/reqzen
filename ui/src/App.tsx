@@ -593,6 +593,11 @@ function resultError(value: unknown): string | null {
   return null;
 }
 
+function requestResultFailed(value: unknown): boolean {
+  const result = record(value);
+  return resultError(value) !== null || (typeof result.status === 'number' && result.status >= 400);
+}
+
 function operationParameters(operation: Operation): ApiParameter[] {
   if (Array.isArray(operation.parameters)) return operation.parameters;
   const definition = record(operation.definition);
@@ -646,7 +651,7 @@ function routeUrl(operation: Operation, environment: Environment | undefined, va
   return `${base}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-function parseCurlCommand(command: string): { name: string; method: string; url: string; auth: 'none' | 'bearer'; headers: string; body: string } {
+function parseCurlCommand(command: string): { name: string; method: string; url: string; auth: 'none' | 'bearer'; token: string; headers: string; body: string } {
   const normalized = command
     .replace(/\\\r?\n/g, ' ')
     .replace(/^\s*curl(?:\.exe)?\s+/i, '')
@@ -671,7 +676,11 @@ function parseCurlCommand(command: string): { name: string; method: string; url:
 
   let auth: 'none' | 'bearer' = 'none';
   const authorization = headers.find((header) => /^Authorization:/i.test(header));
-  if (authorization?.match(/Bearer\s+(.+)/i)) auth = 'bearer';
+  const bearer = authorization?.match(/Bearer\s+(.+)/i)?.[1]?.trim() || '';
+  if (bearer) auth = 'bearer';
+  const requestHeaders = auth === 'bearer'
+    ? headers.filter((header) => !/^Authorization:/i.test(header))
+    : headers;
 
   let name = 'Imported curl request';
   try {
@@ -682,7 +691,31 @@ function parseCurlCommand(command: string): { name: string; method: string; url:
   } catch {
     name = `${method} request`;
   }
-  return { name, method: methods.includes(method) ? method : 'GET', url, auth, headers: headers.join('\n'), body };
+  return {
+    name,
+    method: methods.includes(method) ? method : 'GET',
+    url,
+    auth,
+    token: bearer,
+    headers: requestHeaders.join('\n'),
+    body,
+  };
+}
+
+function parseCustomRequestHeaders(value: string): Array<{ key: string; value: string; enabled: boolean }> {
+  return value.split(/\r?\n/).flatMap((line) => {
+    const separator = line.indexOf(':');
+    if (separator <= 0) return [];
+    const key = line.slice(0, separator).trim();
+    return key ? [{ key, value: line.slice(separator + 1).trim(), enabled: true }] : [];
+  });
+}
+
+function customRequestHeaderText(headers: unknown): string {
+  return arrayOf<Record<string, unknown>>(headers)
+    .filter((header) => header.enabled !== false && typeof header.key === 'string')
+    .map((header) => `${header.key}: ${String(header.value || '')}`)
+    .join('\n');
 }
 
 function Button({
@@ -1212,7 +1245,16 @@ function App() {
     auth: 'none',
     body: '',
   });
-  const [customRequestHeaders, setCustomRequestHeaders] = useState<Array<{ key: string; value: string; enabled: boolean }>>([]);
+  const [customRequestHeaders, setCustomRequestHeaders] = useState('');
+  const [customRequestEnvironmentId, setCustomRequestEnvironmentId] = useState('');
+  const [customRequestToken, setCustomRequestToken] = useState('');
+  const [customRequestTokenTypeId, setCustomRequestTokenTypeId] = useState('');
+  const [customRequestTokenBusy, setCustomRequestTokenBusy] = useState(false);
+  const [customRequestTokenStatus, setCustomRequestTokenStatus] = useState('');
+  const [customRequestTestBusy, setCustomRequestTestBusy] = useState(false);
+  const [customRequestTestResult, setCustomRequestTestResult] = useState<Record<string, unknown> | null>(null);
+  const [customRequestConfirmation, setCustomRequestConfirmation] = useState('');
+  const [customRequestConfirmationRequired, setCustomRequestConfirmationRequired] = useState(false);
   const [localProjectSelection, setLocalProjectSelection] = useState<string[]>([]);
   const [docsSettings, setDocsSettings] = useState<Record<string, unknown>>({});
   const [tokenTypes, setTokenTypes] = useState<TokenType[]>([]);
@@ -1615,7 +1657,14 @@ function App() {
       setCustomRequestMode('form');
       setCurlCommand('');
       setCustomRequestDraft({ name: '', method: 'GET', url: '', auth: 'none', body: '' });
-      setCustomRequestHeaders([]);
+      setCustomRequestHeaders('');
+      setCustomRequestEnvironmentId(activeEnvironmentId);
+      setCustomRequestToken(tokensByEnvironment[activeEnvironmentId] || '');
+      setCustomRequestTokenTypeId('');
+      setCustomRequestTokenStatus('');
+      setCustomRequestTestResult(null);
+      setCustomRequestConfirmation('');
+      setCustomRequestConfirmationRequired(false);
     }
   }, [customRequestEditor, customRequestId]);
 
@@ -2732,13 +2781,15 @@ function App() {
   const saveCustomRequest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const auth = String(form.get('auth') || 'none');
     const request = {
       name: String(form.get('name') || ''),
       method: String(form.get('method') || 'GET'),
       url: String(form.get('url') || ''),
-      auth: String(form.get('auth') || 'none'),
+      auth,
       query: [],
-      headers: customRequestHeaders,
+      headers: parseCustomRequestHeaders(customRequestHeaders).filter((header) =>
+        auth !== 'bearer' || header.key.toLowerCase() !== 'authorization'),
       body: String(form.get('body') || ''),
     };
     try {
@@ -2763,9 +2814,142 @@ function App() {
       auth: String(item.auth || 'none'),
       body: String(item.body || ''),
     });
-    setCustomRequestHeaders(arrayOf<{ key: string; value: string; enabled: boolean }>(item.headers));
+    setCustomRequestHeaders(customRequestHeaderText(item.headers));
+    const environmentId = activeEnvironmentId || String(environments[0]?.environmentId || environments[0]?.id || '');
+    setCustomRequestEnvironmentId(environmentId);
+    setCustomRequestToken(tokensByEnvironment[environmentId] || '');
+    setCustomRequestTokenTypeId('');
+    setCustomRequestTokenStatus('');
+    setCustomRequestTestResult(null);
+    setCustomRequestConfirmation('');
+    setCustomRequestConfirmationRequired(false);
     setCustomRequestMode('form');
     setCustomRequestEditor(true);
+  };
+
+  const generateCustomRequestToken = async () => {
+    const tokenType = tokenTypes.find((item) => item.id === customRequestTokenTypeId);
+    const environment = environments.find((item) =>
+      (item.environmentId || item.id) === customRequestEnvironmentId);
+    if (!tokenType || !environment) {
+      setCustomRequestTokenStatus('Choose an environment and token type first.');
+      return;
+    }
+    setCustomRequestTokenBusy(true);
+    setCustomRequestTokenStatus('');
+    try {
+      const result = record(await desktop.fetchToken({
+        tokenTypeId: tokenType.id,
+        environmentId: environment.environmentId || environment.id,
+        url: tokenType.url,
+        method: tokenType.method || 'POST',
+        headers: tokenType.headers,
+        contentType: tokenType.contentType,
+        body: tokenType.body,
+        tokenField: tokenType.tokenField,
+        auth: tokenType.auth,
+        basic: tokenType.basic,
+        bearer: customRequestToken,
+        confirmWrite: true,
+        confirmInsecure: tokenType.url?.startsWith('http:')
+          && ['bearer', 'basic'].includes(tokenType.auth || 'none')
+          && window.confirm('This token request sends authentication over unencrypted HTTP. Continue only if you trust this exact address.'),
+        acceptIncomplete: false,
+      }));
+      if (result.ok !== true) {
+        setCustomRequestTokenStatus(arrayOf<string>(result.problems)[0] || 'The token could not be generated.');
+      } else if (typeof result.token === 'string') {
+        setCustomRequestToken(result.token);
+        setCustomRequestTokenStatus(`Token generated successfully · ${String(result.tokenLength || result.token.length)} characters`);
+      }
+    } catch (error) {
+      setCustomRequestTokenStatus(errorMessage(error));
+    } finally {
+      setCustomRequestTokenBusy(false);
+    }
+  };
+
+  const testCustomRequest = async (form: HTMLFormElement) => {
+    if (!form.reportValidity()) return;
+    const data = new FormData(form);
+    const method = String(data.get('method') || 'GET').toUpperCase();
+    const rawUrl = String(data.get('url') || '').trim();
+    const auth = String(data.get('auth') || 'none');
+    const environment = environments.find((item) =>
+      (item.environmentId || item.id) === customRequestEnvironmentId);
+    if (!environment) {
+      setCustomRequestTestResult({ ok: false, problems: ['Choose an enabled environment.'] });
+      return;
+    }
+    if (auth === 'bearer' && !customRequestToken.trim()) {
+      setCustomRequestTestResult({ ok: false, problems: ['Paste or generate an access token before testing.'] });
+      return;
+    }
+    let url = rawUrl;
+    try {
+      url = new URL(rawUrl, `${environment.baseUrl.replace(/\/+$/, '')}/`).toString();
+    } catch {
+      setCustomRequestTestResult({ ok: false, problems: ['The request address is not valid.'] });
+      return;
+    }
+    const headers: Record<string, string> = {};
+    for (const header of parseCustomRequestHeaders(customRequestHeaders)) {
+      if (auth === 'bearer' && header.key.toLowerCase() === 'authorization') continue;
+      headers[header.key] = header.value;
+    }
+    const environmentName = environment.name;
+    const environmentId = environment.environmentId || environment.id || '';
+    setCustomRequestTestBusy(true);
+    try {
+      const confirmation = await desktop.confirmationRequired({ environmentName, method });
+      const needsConfirmation = confirmation.required === true;
+      setCustomRequestConfirmationRequired(needsConfirmation);
+      if (needsConfirmation && customRequestConfirmation !== environmentName) {
+        setCustomRequestTestResult({ ok: false, problems: [`Type "${environmentName}" to confirm this test request.`] });
+        return;
+      }
+      const requestBody = String(data.get('body') || '');
+      const sensitive = auth === 'bearer'
+        || Object.keys(headers).some((name) => /authorization|cookie|token|key|secret/i.test(name))
+        || /token|password|secret|api.?key/i.test(requestBody);
+      const insecure = url.startsWith('http:') && sensitive
+        && !window.confirm('This request sends credentials over unencrypted HTTP. Continue only if you trust this exact environment.');
+      if (insecure) return;
+      const result = record(await desktop.runRequest({
+        method,
+        url,
+        headers,
+        body: ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) ? requestBody || null : null,
+        environmentId,
+        environmentName,
+        confirmEnvironment: needsConfirmation ? customRequestConfirmation : '',
+        confirmWrite: false,
+        acceptIncomplete: false,
+        token: auth === 'bearer' ? customRequestToken.trim() : '',
+        noAuth: auth !== 'bearer',
+        operation: {
+          operationId: customRequestId || `custom:${Date.now()}`,
+          serviceId: 'custom-requests',
+          serviceName: 'Saved requests',
+          contractVersion: '',
+          httpMethod: method,
+          pathTemplate: new URL(url).pathname,
+          summary: String(data.get('name') || 'Custom request'),
+          schemaComplete: true,
+        },
+        confirmInsecure: true,
+      }));
+      setCustomRequestTestResult(result);
+      const problem = resultError(result);
+      const status = typeof result.status === 'number' ? `HTTP ${result.status}` : 'request';
+      notify(problem || (requestResultFailed(result)
+        ? `Test failed with ${status}. Edit the fields and test again.`
+        : `Test completed with ${status}.`), requestResultFailed(result) ? 'error' : 'success');
+    } catch (error) {
+      setCustomRequestTestResult({ ok: false, problems: [`The request could not be tested: ${errorMessage(error)}`] });
+    } finally {
+      setCustomRequestTestBusy(false);
+    }
   };
 
   const duplicateCustomRequest = async (item: Record<string, unknown>) => {
@@ -3447,7 +3631,7 @@ function App() {
       )}
 
       {customRequestEditor && (
-        <Dialog title={customRequestId ? 'Edit saved request' : 'New request'} detail="Prepare a reusable request. Nothing is sent until you choose Send." onClose={() => { setCustomRequestEditor(false); setCustomRequestId(''); }} className="wide-dialog">
+        <Dialog title={customRequestId ? 'Edit saved request' : 'New request'} detail="Build, test, and revise the request before saving. Access tokens are used for this test but are not stored with the request." onClose={() => { setCustomRequestEditor(false); setCustomRequestId(''); }} className="wide-dialog">
           <div className="segmented-control custom-request-mode" role="group" aria-label="Request creation mode">
             <button type="button" className={customRequestMode === 'form' ? 'selected' : ''} aria-pressed={customRequestMode === 'form'} onClick={() => setCustomRequestMode('form')}>Enter details</button>
             <button type="button" className={customRequestMode === 'curl' ? 'selected' : ''} aria-pressed={customRequestMode === 'curl'} onClick={() => setCustomRequestMode('curl')}>Paste curl</button>
@@ -3474,12 +3658,21 @@ function App() {
                     auth: parsed.auth,
                     body: parsed.body,
                   });
-                  setCustomRequestHeaders(parsed.headers.split(/\r?\n/).map((line) => {
-                    const separator = line.indexOf(':');
-                    return separator > 0
-                      ? { key: line.slice(0, separator).trim(), value: line.slice(separator + 1).trim(), enabled: true }
-                      : null;
-                  }).filter((header): header is { key: string; value: string; enabled: boolean } => header !== null));
+                  setCustomRequestHeaders(parsed.headers);
+                  if (parsed.token) setCustomRequestToken(parsed.token);
+                  const matchingEnvironment = environments.find((environment) => {
+                    try {
+                      return new URL(environment.baseUrl).origin === new URL(parsed.url).origin;
+                    } catch {
+                      return false;
+                    }
+                  });
+                  if (matchingEnvironment) {
+                    const environmentId = matchingEnvironment.environmentId || matchingEnvironment.id || '';
+                    setCustomRequestEnvironmentId(environmentId);
+                    if (!parsed.token) setCustomRequestToken(tokensByEnvironment[environmentId] || '');
+                  }
+                  setCustomRequestTestResult(null);
                 }}>Populate request</Button>
               </div>
             </div>
@@ -3491,10 +3684,70 @@ function App() {
               <Field label="Method"><select name="method" defaultValue={customRequestDraft.method}>{methods.map((method) => <option key={method}>{method}</option>)}</select></Field>
               <Field label="Address"><input name="url" required defaultValue={customRequestDraft.url} placeholder="/v1/items or https://api.example.com/v1/items" /></Field>
             </div>
-            <Field label="Authentication"><select name="auth" defaultValue={customRequestDraft.auth}><option value="none">None</option><option value="bearer">Bearer token</option></select></Field>
-            {customRequestHeaders.length > 0 && <div className="privacy-note">Imported headers: {customRequestHeaders.map((header) => header.key).join(', ')}</div>}
+            <Field label="Environment" required><select value={customRequestEnvironmentId} onChange={(event) => {
+              setCustomRequestEnvironmentId(event.target.value);
+              setCustomRequestToken(tokensByEnvironment[event.target.value] || '');
+              setCustomRequestConfirmation('');
+              setCustomRequestConfirmationRequired(false);
+              setCustomRequestTokenStatus('');
+            }} required>
+              <option value="">Choose an environment</option>
+              {environments.filter((environment) => environment.enabled !== false).map((environment) => (
+                <option key={environment.environmentId || environment.id} value={environment.environmentId || environment.id}>{environment.name}{environment.production ? ' · Production' : ''}</option>
+              ))}
+            </select></Field>
+            <div className="token-generator">
+              <div className="token-generator-head"><strong>Authentication</strong><small>Paste a token or generate one here. Tokens are never saved in the reusable request.</small></div>
+              <Field label="Authentication type"><select name="auth" value={customRequestDraft.auth} onChange={(event) => {
+                setCustomRequestDraft((current) => ({ ...current, auth: event.target.value }));
+                setCustomRequestTestResult(null);
+              }}><option value="none">No access token</option><option value="bearer">Access token (Bearer)</option></select></Field>
+              {customRequestDraft.auth === 'bearer' && <>
+                <div className="token-generator-controls custom-token-controls">
+                  <select aria-label="Token type" value={customRequestTokenTypeId} onChange={(event) => setCustomRequestTokenTypeId(event.target.value)}>
+                    <option value="">Choose token type</option>
+                    {tokenTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                  <Button type="button" onClick={() => { void generateCustomRequestToken(); }} disabled={!customRequestTokenTypeId || !customRequestEnvironmentId || customRequestTokenBusy}>{customRequestTokenBusy ? 'Generating…' : 'Generate token'}</Button>
+                </div>
+                <div className="token-input-row">
+                  <input
+                    type="password"
+                    aria-label="Access token"
+                    spellCheck={false}
+                    value={customRequestToken}
+                    onChange={(event) => { setCustomRequestToken(event.target.value); setCustomRequestTestResult(null); }}
+                    autoComplete="off"
+                    required
+                    placeholder="Paste or generate an access token"
+                  />
+                </div>
+              </>}
+              {customRequestTokenStatus && <small className={customRequestTokenStatus.toLowerCase().includes('successfully') ? 'token-status success' : 'token-status'}>{customRequestTokenStatus}</small>}
+            </div>
+            <Field label="Additional headers" hint="One header per line, in Name: value format. Bearer Authorization is supplied from the token field.">
+              <textarea rows={3} value={customRequestHeaders} onChange={(event) => { setCustomRequestHeaders(event.target.value); setCustomRequestTestResult(null); }} placeholder="Accept: application/json" />
+            </Field>
             <Field label="Request body (JSON or text)"><textarea name="body" rows={4} defaultValue={customRequestDraft.body} placeholder='{"limit": 20}' /></Field>
-            <div className="dialog-actions"><Button type="button" onClick={() => { setCustomRequestEditor(false); setCustomRequestId(''); }}>Cancel</Button><Button variant="primary" type="submit">{customRequestId ? 'Save changes' : 'Save request'}</Button></div>
+            {customRequestConfirmationRequired && (
+              <Field label={`Type “${environments.find((item) => (item.environmentId || item.id) === customRequestEnvironmentId)?.name || ''}” to confirm the test`}>
+                <input value={customRequestConfirmation} onChange={(event) => setCustomRequestConfirmation(event.target.value)} />
+              </Field>
+            )}
+            {customRequestTestResult && (
+              <div className={`custom-request-test-result ${requestResultFailed(customRequestTestResult) ? 'failed' : 'succeeded'}`} aria-live="polite">
+                <div>
+                  <strong>{typeof customRequestTestResult.status === 'number' ? `HTTP ${customRequestTestResult.status}` : resultError(customRequestTestResult) ? 'Request failed' : 'Response'}</strong>
+                  {typeof customRequestTestResult.durationMs === 'number' && <span>{Math.round(Number(customRequestTestResult.durationMs))} ms</span>}
+                </div>
+                <pre>{resultError(customRequestTestResult) || (typeof customRequestTestResult.body === 'string' ? customRequestTestResult.body : JSON.stringify(customRequestTestResult.body ?? '', null, 2))}</pre>
+              </div>
+            )}
+            <div className="dialog-actions">
+              <Button type="button" onClick={() => { setCustomRequestEditor(false); setCustomRequestId(''); }}>Cancel</Button>
+              <Button type="button" onClick={(event) => { const form = event.currentTarget.form; if (form) void testCustomRequest(form); }} disabled={customRequestTestBusy}>{customRequestTestBusy ? 'Testing…' : 'Test request'}</Button>
+              <Button variant="primary" type="submit">{customRequestId ? 'Save changes' : 'Save request'}</Button>
+            </div>
           </form>
           )}
         </Dialog>
