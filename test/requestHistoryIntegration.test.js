@@ -67,7 +67,7 @@ test('checked requests persist history and opt-in response mappings across resta
     workspaceId: opened.id, operationId: operation.operationId, variableId, environmentId: 'dev', segments: ['data', 'id'],
   });
   assert.equal(mapping.ok, true);
-  const run = { operation, method: 'GET', url: 'https://dev.example/orders', headers: {}, body: null, environmentName: 'Dev', confirmEnvironment: 'Dev', noAuth: true };
+  const run = { operation, method: 'GET', url: 'https://dev.example/orders', headers: {}, body: null, environmentId: 'dev', environmentName: 'Dev', confirmEnvironment: 'Dev', noAuth: true };
   const first = await ipc['request:run'](event, run);
   assert.equal(first.status, 200);
   assert.equal(ipc['variables:list']().variables[0].byEnvironment.dev, 'first');

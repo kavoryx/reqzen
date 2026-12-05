@@ -39,6 +39,7 @@ const customRequests = require('./lib/customRequests');
 const preferences = require('./lib/preferences');
 const requestHistory = require('./lib/requestHistory');
 const responseMappings = require('./lib/responseMappings');
+const snapshotMerge = require('./lib/snapshotMerge');
 
 // The user's own environments, kept in the app's data folder on this computer. Set once the app is ready.
 let envFile = null;
@@ -47,13 +48,39 @@ let hiddenFile = null;
 let variablesFile = null;
 let payloadsFile = null;
 let libraryFile = null;
+let environmentOrderFile = null;
 let customFile = null;
 let preferencesFile = null;
 let historyFile = null;
 let historyStore = null;
 let historyStoreError = '';
+let recentHiddenFile = null;
 let responseMappingsFile = null;
 const failedResponseMappings = new Map();
+const readRecentHidden = () => {
+  if (!recentHiddenFile) return [];
+  try {
+    const rows = JSON.parse(fs.readFileSync(recentHiddenFile, 'utf8'));
+    return Array.isArray(rows) ? rows.filter((value) => typeof value === 'string').slice(-2000) : [];
+  } catch {
+    return [];
+  }
+};
+const saveRecentHidden = (rows) => {
+  const temporary = `${recentHiddenFile}.${process.pid}.${Date.now()}.tmp`;
+  fs.mkdirSync(path.dirname(recentHiddenFile), { recursive: true });
+  try {
+    fs.writeFileSync(temporary, JSON.stringify([...new Set(rows)].slice(-2000), null, 2), { mode: 0o600 });
+    fs.renameSync(temporary, recentHiddenFile);
+  } catch (error) {
+    try { fs.unlinkSync(temporary); } catch { }
+    throw error;
+  }
+};
+const recentKey = (entry) => JSON.stringify([
+  entry.workspaceId || '', entry.operation?.serviceId || '', entry.operation?.serviceName || '',
+  entry.operation?.method || '', entry.operation?.path || '', entry.operation?.contractVersion || '',
+]);
 const savedCustomRequests = () => (customFile ? customRequests.load(customFile) : []);
 const savedPreferences = () => (preferencesFile ? preferences.load(preferencesFile) : { ...preferences.DEFAULTS });
 let tokenSourcesFile = null;
@@ -109,7 +136,14 @@ function readWorkspaceSnapshots() {
 function saveWorkspaceSnapshots(items) {
   if (!workspaceSnapshotsFile) return;
   fs.mkdirSync(path.dirname(workspaceSnapshotsFile), { recursive: true });
-  fs.writeFileSync(workspaceSnapshotsFile, JSON.stringify(items.slice(-25), null, 2), { mode: 0o600 });
+  const temporary = `${workspaceSnapshotsFile}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(temporary, JSON.stringify(items.slice(-25), null, 2), { mode: 0o600 });
+    fs.renameSync(temporary, workspaceSnapshotsFile);
+  } catch (error) {
+    try { fs.unlinkSync(temporary); } catch { }
+    throw error;
+  }
 }
 
 function workspaceOperations() {
@@ -214,9 +248,14 @@ const visibleBuiltIn = () => {
 
 // What the open snapshot allows, plus the user's environments. Runs are checked against this view.
 function currentView() {
+  const merged = environments.mergeEnvironments(visibleBuiltIn(), yourEnvironments(), overrides());
+  const ordered = environmentOrderFile
+    ? environments.reorder(merged, environments.loadOrder(environmentOrderFile).filter((id) =>
+      merged.some((environment) => environment.environmentId === id)))
+    : merged;
   return {
     ...openSnapshot,
-    environments: environments.mergeEnvironments(visibleBuiltIn(), yourEnvironments(), overrides()),
+    environments: ordered,
   };
 }
 
@@ -607,6 +646,69 @@ ipcMain.handle('snapshot:select', (_event, input) => {
 ipcMain.handle('snapshot:remove', (_event, input) =>
   removeWorkspaceSnapshot(input && typeof input.id === 'string' ? input.id : activeSnapshotId));
 
+ipcMain.handle('snapshot:compare', (_event, input) => {
+  const rows = readWorkspaceSnapshots();
+  const source = rows.find((item) => item.id === (input && input.sourceId));
+  const destination = rows.find((item) => item.id === (input && input.destinationId));
+  if (!source || !destination) return { ok: false, problems: ['Choose an available source and destination snapshot.'] };
+  if (source.id === destination.id) return { ok: false, problems: ['Source and destination must be different snapshots.'] };
+  const sourceSnapshot = parseSnapshot(source.text).snapshot;
+  const destinationSnapshot = parseSnapshot(destination.text).snapshot;
+  if (!sourceSnapshot || !destinationSnapshot) return { ok: false, problems: ['One of the snapshots is no longer valid.'] };
+  return {
+    ok: true,
+    source: workspaceSnapshotSummary(source),
+    destination: workspaceSnapshotSummary(destination),
+    results: snapshotMerge.compare(sourceSnapshot, destinationSnapshot).map(({ operation, destinationOperation, ...row }) => ({
+      ...row,
+      operation: { ...operation },
+      destinationOperation: destinationOperation ? { ...destinationOperation } : null,
+    })),
+  };
+});
+
+ipcMain.handle('snapshot:merge', (_event, input) => {
+  const rows = readWorkspaceSnapshots();
+  const source = rows.find((item) => item.id === (input && input.sourceId));
+  const destination = rows.find((item) => item.id === (input && input.destinationId));
+  if (!source || !destination || source.id === destination.id) {
+    return { ok: false, problems: ['Choose two different available snapshots.'] };
+  }
+  try {
+    const sourceSnapshot = parseSnapshot(source.text).snapshot;
+    const destinationSnapshot = parseSnapshot(destination.text).snapshot;
+    if (!sourceSnapshot || !destinationSnapshot) throw new Error('One of the snapshots is no longer valid.');
+    const before = JSON.stringify(destinationSnapshot);
+    const result = snapshotMerge.merge(sourceSnapshot, destinationSnapshot, input && input.actions);
+    const text = JSON.stringify(result.snapshot);
+    if (text === before) {
+      return {
+        ok: true,
+        snapshot: workspaceSnapshotSummary(destination),
+        additions: result.additions,
+        updates: result.updates,
+        skipped: result.skipped,
+        changed: false,
+      };
+    }
+    const destinationRow = rows.find((item) => item.id === destination.id);
+    destinationRow.text = text;
+    destinationRow.updatedAt = new Date().toISOString();
+    saveWorkspaceSnapshots(rows);
+    if (activeSnapshotId === destination.id) activateWorkspaceSnapshot(destination.id);
+    return {
+      ok: true,
+      snapshot: workspaceSnapshotSummary(destinationRow),
+      additions: result.additions,
+      updates: result.updates,
+      skipped: result.skipped,
+      changed: true,
+    };
+  } catch (error) {
+    return { ok: false, problems: [error instanceof Error ? error.message : 'The snapshots could not be merged.'] };
+  }
+});
+
 function safeParse(text) {
   try {
     const data = JSON.parse(text);
@@ -627,6 +729,9 @@ ipcMain.handle('request:run', async (_event, run) => {
     environmentName: run && run.environmentName,
     operation: {
       operationId: operation && operation.operationId,
+      serviceId: operation && operation.serviceId,
+      serviceName: operation && operation.serviceName,
+      contractVersion: operation && operation.contractVersion,
       method: run && run.method,
       path: operation && operation.pathTemplate,
       summary: operation && operation.summary,
@@ -651,13 +756,16 @@ ipcMain.handle('request:run', async (_event, run) => {
     if (!historyStore) return { ...result, historyWarning: 'Request history is unavailable.' };
     try {
       const entry = historyStore.add(historyInput(result, outcome), aiRedaction.redact);
+      const hidden = readRecentHidden();
+      const key = recentKey(entry);
+      if (hidden.includes(key)) saveRecentHidden(hidden.filter((item) => item !== key));
       return { ...result, historyId: entry.id };
     } catch (error) {
       console.error('Could not save request history:', error);
       return { ...result, historyWarning: 'The request completed, but its history could not be saved.' };
     }
   };
-  const envForRun = currentView().environments.find((e) => e.name === (run && run.environmentName));
+  const envForRun = currentView().environments.find((e) => e.environmentId === (run && run.environmentId));
   const confirmRequired = envForRun ? confirmations.requiredFor(savedConfirmations(), envForRun, run && run.method) : true;
   const { problems, production } = checkRun(currentView(), { ...run, confirmRequired }, operation);
   if (problems.length > 0) {
@@ -666,7 +774,13 @@ ipcMain.handle('request:run', async (_event, run) => {
   const started = Date.now();
   try {
     const sentHeaders = requestHeaders(run.headers, run.token, run.noAuth);
-    const res = await send({ method: run.method, url: run.url, headers: sentHeaders, body: run.body });
+    const res = await send({
+      method: run.method,
+      url: run.url,
+      headers: sentHeaders,
+      body: run.body,
+      policy: envForRun ? { origin: envForRun.baseUrl, allowPrivate: true } : null,
+    });
     const headers = Object.fromEntries(Object.entries(res.headers).map(([k, v]) => [k, scrubToken(v, run.token)]));
     const result = {
       ok: true,
@@ -725,6 +839,35 @@ ipcMain.handle('history:list', (_event, input) => {
 ipcMain.handle('history:get', (_event, id) => ({
   entry: historyStore && typeof id === 'string' ? historyStore.get(id) : null,
 }));
+
+ipcMain.handle('history:recent', (_event, input) => {
+  if (!historyStore) throw new Error(historyStoreError || 'Request history is unavailable.');
+  const limit = Number.isInteger(input && input.limit) ? input.limit : 20;
+  const entries = historyStore.listRecent({ limit, hiddenKeys: new Set(readRecentHidden()) });
+  const workspaces = new Map(readWorkspaceSnapshots().map((item) => [item.id, workspaceSnapshotSummary(item)]));
+  return {
+    entries: entries.map((entry) => ({
+      ...entry,
+      snapshotName: workspaces.get(entry.workspaceId)?.name || 'Unavailable snapshot',
+      available: workspaces.has(entry.workspaceId),
+    })),
+  };
+});
+
+ipcMain.handle('history:hideRecent', (_event, input) => {
+  if (!recentHiddenFile || !input || typeof input.key !== 'string') {
+    return { ok: false, problems: ['Choose a recent API to remove.'] };
+  }
+  saveRecentHidden([...readRecentHidden(), input.key]);
+  return { ok: true };
+});
+
+ipcMain.handle('history:clearRecent', () => {
+  if (!historyStore) return { ok: false, problems: ['Request history is unavailable.'] };
+  const all = historyStore.listRecent({ limit: 2000 });
+  if (recentHiddenFile) saveRecentHidden([...readRecentHidden(), ...all.map((entry) => entry.key)]);
+  return { ok: true };
+});
 
 ipcMain.handle('history:pin', (_event, input) => {
   if (!historyStore || !input || typeof input.id !== 'string') return { ok: false, problems: ['Choose a history entry.'] };
@@ -1115,7 +1258,30 @@ ipcMain.handle('assist:plan', async (_event, input) => {
   }
 });
 
-ipcMain.handle('env:list', () => ({ yours: yourEnvironments(), overrides: overrides(), hidden: hiddenIds() }));
+ipcMain.handle('env:list', () => ({
+  yours: yourEnvironments(),
+  overrides: overrides(),
+  hidden: hiddenIds(),
+  order: environmentOrderFile ? environments.loadOrder(environmentOrderFile) : [],
+}));
+
+ipcMain.handle('env:orderGet', () => ({
+  ids: environmentOrderFile ? environments.loadOrder(environmentOrderFile) : [],
+}));
+
+ipcMain.handle('env:orderSave', (_event, input) => {
+  if (!environmentOrderFile) return { ok: false, problems: ['The app is not ready yet.'] };
+  const ids = Array.isArray(input && input.ids) ? input.ids : [];
+  const known = currentView().environments.map((environment) => environment.environmentId);
+  try {
+    if (ids.length !== known.length || new Set(ids).size !== ids.length || ids.some((id) => !known.includes(id))) {
+      return { ok: false, problems: ['The environment list changed. Refresh it and try again.'] };
+    }
+    return { ok: true, ids: environments.saveOrder(environmentOrderFile, ids) };
+  } catch (error) {
+    return { ok: false, problems: [error instanceof Error ? error.message : 'The environment order could not be saved.'] };
+  }
+});
 
 // Removes a built-in environment for good on this computer. Runs can no longer use it, and it is not offered again.
 ipcMain.handle('env:hide', (_event, id) => {
@@ -1681,28 +1847,42 @@ function maskSecrets(text, secrets) {
 async function runTokenCall(input) {
   aiRedaction.registerSensitiveValues(input);
   const view = currentView();
-  const env = view.environments.find((e) => e.environmentId === (input && input.environmentId));
-  if (input && input.validateConfig === true) {
-    const checked = tokenFetch.validateTokenType({ ...input, mode: 'request' });
+  const supplied = input && typeof input === 'object' ? input : {};
+  const savedType = typeof supplied.tokenTypeId === 'string'
+    ? savedTokenTypes().find((type) => type.id === supplied.tokenTypeId)
+    : null;
+  if (supplied.tokenTypeId && !savedType) return { ok: false, stage: 'check', problems: ['That token type is no longer available.'] };
+  if (savedType && savedType.approved !== true) {
+    return { ok: false, stage: 'check', problems: ['Review and save this imported token type before it can make requests.'] };
+  }
+  const config = savedType ? { ...savedType, environmentId: supplied.environmentId, bearer: supplied.bearer,
+    confirmWrite: supplied.confirmWrite, confirmInsecure: supplied.confirmInsecure, acceptIncomplete: supplied.acceptIncomplete }
+    : supplied;
+  const env = view.environments.find((e) => e.environmentId === config.environmentId);
+  if (config.validateConfig === true) {
+    const checked = tokenFetch.validateTokenType({ ...config, mode: 'request' });
     if (checked.problems.length > 0) return { ok: false, stage: 'check', problems: checked.problems };
   }
   // Headers come either as a record (from an API the snapshot knows) or as "Name: value" lines (from a token address).
-  const headerRecord = typeof (input && input.headers) === 'string'
-    ? Object.fromEntries(tokenFetch.parseHeaderLines(input.headers).headers.map((h) => [h.name, h.value]))
-    : (input && input.headers && typeof input.headers === 'object' ? { ...input.headers } : {});
-  const bearer = input && input.auth === 'bearer' ? String(input.bearer || '') : '';
-  const basic = input && input.auth === 'basic' ? String(input.basic || '') : '';
+  const headerRecord = typeof config.headers === 'string'
+    ? Object.fromEntries(tokenFetch.parseHeaderLines(config.headers).headers.map((h) => [h.name, h.value]))
+    : (config.headers && typeof config.headers === 'object' ? { ...config.headers } : {});
+  const bearer = config.auth === 'bearer' ? String(config.bearer || '') : '';
+  const basic = config.auth === 'basic' ? String(config.basic || '') : '';
   const run = {
-    url: input && input.url, method: input && input.method, body: input && input.body === undefined ? null : input.body,
-    headers: headerRecord, confirmWrite: input && input.confirmWrite === true, acceptIncomplete: input && input.acceptIncomplete === true,
-    auth: ['bearer', 'basic'].includes(input && input.auth) ? input.auth : 'none', bearer, basic,
+    url: config.url, method: config.method, body: config.body === undefined ? null : config.body,
+    headers: headerRecord, confirmWrite: config.confirmWrite === true,
+    confirmInsecure: config.confirmInsecure === true,
+    acceptIncomplete: config.acceptIncomplete === true,
+    auth: ['bearer', 'basic'].includes(config.auth) ? config.auth : 'none', bearer, basic,
   };
   if (run.body !== null && !Object.keys(run.headers).some((h) => h.toLowerCase() === 'content-type')) {
-    run.headers['Content-Type'] = input && input.contentType === 'form' ? 'application/x-www-form-urlencoded' : 'application/json';
+    run.headers['Content-Type'] = config.contentType === 'form' ? 'application/x-www-form-urlencoded' : 'application/json';
   }
   const secrets = [bearer, ...basicSecrets(basic)];
   for (const secret of secrets) aiRedaction.registerSecret(secret, 1);
-  const problems = tokenFetch.checkTokenRun(run, input && input.operation, env);
+  const approvedOrigin = savedType && savedType.url ? new URL(savedType.url).origin : '';
+  const problems = tokenFetch.checkTokenRun(run, config.operation, env, approvedOrigin);
   if (problems.length > 0) return { ok: false, stage: 'check', problems };
   // The access token and Basic credential are added here, after the checks, so a request cannot set them by itself.
   const sent = run.auth === 'bearer' ? { ...run.headers, Authorization: `Bearer ${bearer}` }
@@ -1715,7 +1895,10 @@ async function runTokenCall(input) {
   const requestSummary = lines.join('\n');
   let res;
   try {
-    res = await send({ method: run.method, url: run.url, headers: sent, body: run.body });
+    res = await send({
+      method: run.method, url: run.url, headers: sent, body: run.body,
+      policy: env ? { origin: approvedOrigin || env.baseUrl, allowPrivate: true } : null,
+    });
   } catch (err) {
     const code = err && err.code ? `${err.code}: ` : '';
     const reason = err && err.message ? err.message : 'unknown error';
@@ -1725,7 +1908,7 @@ async function runTokenCall(input) {
   if (res.status < 200 || res.status >= 300) {
     return { ok: false, stage: 'http', status: res.status, problems: [`The token API answered HTTP ${res.status}.`], responseExcerpt, requestSummary };
   }
-  const got = tokenFetch.extractToken(res.body, input.tokenField);
+  const got = tokenFetch.extractToken(res.body, config.tokenField);
   if (!got.ok) return { ok: false, stage: 'field', status: res.status, problems: [got.problem], responseExcerpt, requestSummary };
   aiRedaction.registerSecret(got.token, 1);
   return {
@@ -1785,6 +1968,7 @@ app.whenReady().then(() => {
   customFile = path.join(app.getPath('userData'), 'custom-requests.json');
   preferencesFile = path.join(app.getPath('userData'), 'preferences.json');
   historyFile = path.join(app.getPath('userData'), 'request-history', 'history-v1.json');
+  recentHiddenFile = path.join(app.getPath('userData'), 'request-history', 'recent-hidden.json');
   try {
     historyStore = requestHistory.createStore(historyFile, savedPreferences().requestHistory, aiRedaction.redact);
   } catch (error) {
@@ -1804,6 +1988,7 @@ app.whenReady().then(() => {
   payloadsFile = path.join(app.getPath('userData'), 'payloads.json');
   variablesFile = path.join(app.getPath('userData'), 'variables.json');
   envFile = path.join(app.getPath('userData'), 'environments.json');
+  environmentOrderFile = path.join(app.getPath('userData'), 'environment-order.json');
   overridesFile = path.join(app.getPath('userData'), 'environment-overrides.json');
   hiddenFile = path.join(app.getPath('userData'), 'environment-hidden.json');
   lastSnapshotFile = path.join(app.getPath('userData'), 'snapshot', 'last-snapshot.json');

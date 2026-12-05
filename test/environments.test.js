@@ -81,3 +81,15 @@ test('overrides for unknown environments are ignored and a damaged override file
   assert.equal(merged.length, 1);
   assert.equal(merged[0].overridden, false);
 });
+
+test('environment order is persisted as a stable validated permutation', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'env-order-'));
+  const file = path.join(dir, 'order.json');
+  const rows = [{ id: 'a', name: 'A' }, { environmentId: 'b', name: 'B' }, { id: 'c', name: 'C' }];
+  assert.deepEqual(env.reorder(rows, ['b', 'a']).map((item) => item.name), ['B', 'A', 'C']);
+  env.saveOrder(file, ['b', 'a', 'c']);
+  assert.deepEqual(env.loadOrder(file), ['b', 'a', 'c']);
+  assert.throws(() => env.reorder(rows, ['a', 'a', 'b']), /duplicate/);
+  assert.throws(() => env.reorder(rows, ['missing']), /unknown/);
+  assert.throws(() => env.saveOrder(file, ['a', 'a']), /invalid/);
+});

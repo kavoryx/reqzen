@@ -6,10 +6,15 @@ export interface DesktopBridge {
   listSnapshots: () => Promise<unknown>;
   selectSnapshot: (id: string) => Promise<unknown>;
   removeSnapshot: (id?: string) => Promise<unknown>;
+  compareSnapshots: (input: Record<string, unknown>) => Promise<unknown>;
+  mergeSnapshots: (input: Record<string, unknown>) => Promise<unknown>;
   saveSnapshotCustomFields: (input: Record<string, unknown>) => Promise<unknown>;
   lastSnapshot: () => Promise<{ id: string; name: string; text: string } | { problem: string } | null>;
   runRequest: (run: Record<string, unknown>) => Promise<unknown>;
   listRequestHistory: (input: Record<string, unknown>) => Promise<unknown>;
+  listRecentApis: (input?: Record<string, unknown>) => Promise<unknown>;
+  hideRecentApi: (key: string) => Promise<unknown>;
+  clearRecentApis: () => Promise<unknown>;
   getRequestHistory: (id: string) => Promise<unknown>;
   pinRequestHistory: (input: Record<string, unknown>) => Promise<unknown>;
   deleteRequestHistory: (id: string) => Promise<unknown>;
@@ -19,6 +24,8 @@ export interface DesktopBridge {
   saveResponseMapping: (input: Record<string, unknown>) => Promise<unknown>;
   deleteResponseMapping: (id: string) => Promise<unknown>;
   listEnvironments: () => Promise<unknown>;
+  getEnvironmentOrder: () => Promise<unknown>;
+  saveEnvironmentOrder: (ids: string[]) => Promise<unknown>;
   saveEnvironment: (input: Record<string, unknown>) => Promise<unknown>;
   deleteEnvironment: (id: string) => Promise<unknown>;
   listVariables: () => Promise<unknown>;

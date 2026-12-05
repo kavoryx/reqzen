@@ -1,26 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { allowedHosts, checkRun, scrubToken } = require('../lib/runPolicy');
+const { checkRun, scrubToken } = require('../lib/runPolicy');
 
 const snapshot = {
   environments: [
-    { name: 'Development', enabled: true, production: false, baseUrl: 'https://dev.example.test' },
-    { name: 'Production', enabled: true, production: true, baseUrl: 'https://prod.example.test' },
-    { name: 'Old', enabled: false, production: false, baseUrl: 'https://old.example.test' },
+    { environmentId: 'dev', name: 'Development', enabled: true, production: false, baseUrl: 'https://dev.example.test' },
+    { environmentId: 'prod', name: 'Production', enabled: true, production: true, baseUrl: 'https://prod.example.test' },
+    { environmentId: 'old', name: 'Old', enabled: false, production: false, baseUrl: 'https://old.example.test' },
   ],
   serviceOverrides: [{ enabled: true, baseUrl: 'https://svc.example.test' }, { enabled: false, baseUrl: 'https://off.example.test' }],
 };
 
 const run = (over = {}) => ({
-  method: 'GET', url: 'https://dev.example.test/api/items?page=0', headers: {}, body: null,
+  method: 'GET', url: 'https://dev.example.test/api/items?page=0', headers: {}, body: null, environmentId: 'dev',
   environmentName: 'Development', confirmEnvironment: 'Development', confirmWrite: false,
   acceptIncomplete: false, token: 'test-token-value', ...over,
-});
-
-test('allow-list has enabled environment and override hosts only', () => {
-  const hosts = allowedHosts(snapshot);
-  assert.ok(hosts.has('dev.example.test') && hosts.has('prod.example.test') && hosts.has('svc.example.test'));
-  assert.ok(!hosts.has('old.example.test') && !hosts.has('off.example.test'));
 });
 
 test('a GET to an allowed host with a token and a matching name is allowed', () => {
@@ -31,11 +25,12 @@ test('a GET to an allowed host with a token and a matching name is allowed', () 
 
 test('a custom request can use a manually configured environment without a catalog', () => {
   const workspace = {
-    environments: [{ name: 'My API', enabled: true, production: false, baseUrl: 'https://api.example.test' }],
+    environments: [{ environmentId: 'mine', name: 'My API', enabled: true, production: false, baseUrl: 'https://api.example.test' }],
     serviceOverrides: [],
   };
   const custom = run({
     url: 'https://api.example.test/v1/items',
+    environmentId: 'mine',
     environmentName: 'My API',
     confirmEnvironment: 'My API',
     noAuth: true,
@@ -43,20 +38,29 @@ test('a custom request can use a manually configured environment without a catal
   });
   assert.deepEqual(checkRun(workspace, custom).problems, []);
   assert.ok(checkRun(workspace, { ...custom, url: 'https://other.example.test/v1/items' }).problems
-    .some((problem) => problem.includes('not an enabled environment')));
+    .some((problem) => problem.includes('selected environment origin')));
 });
 
-test('allows http only to an enabled loopback environment and restricts https to enabled hosts', () => {
+test('allows configured HTTP origins after a sensitive-transport confirmation', () => {
   const local = {
-    environments: [{ name: 'Local', enabled: true, baseUrl: 'http://localhost:3000' }],
+    environments: [{ environmentId: 'local', name: 'Local', enabled: true, baseUrl: 'http://localhost:3000' }],
     serviceOverrides: [],
   };
-  assert.deepEqual(checkRun(local, run({ url: 'http://localhost:3000/x', environmentName: 'Local', confirmEnvironment: 'Local' })).problems, []);
-  assert.ok(checkRun(snapshot, run({ url: 'http://other.example.test/x' })).problems
-    .some((problem) => problem.includes('Plain HTTP is allowed only for localhost')));
+  assert.ok(checkRun(local, run({   url: 'http://localhost:3000/x', environmentId: 'local', environmentName: 'Local', confirmEnvironment: 'Local' })).problems
+    .some((problem) => problem.includes('Confirm sending credentials')));
+  assert.deepEqual(checkRun(local, run({
+    url: 'http://localhost:3000/x', environmentId: 'local', environmentName: 'Local', confirmEnvironment: 'Local', confirmInsecure: true,
+  })).problems, []);
+  const lan = {
+    environments: [{ environmentId: 'lan', name: 'LAN', enabled: true, baseUrl: 'http://192.168.1.10:8080' }],
+    serviceOverrides: [],
+  };
+  assert.deepEqual(checkRun(lan, run({
+    url: 'http://192.168.1.10:8080/x', environmentId: 'lan', environmentName: 'LAN', confirmEnvironment: 'LAN', confirmInsecure: true,
+  })).problems, []);
   assert.ok(checkRun(snapshot, run({ url: 'ftp://dev.example.test/x' })).problems.includes('Only http and https addresses can be used.'));
   assert.ok(checkRun(snapshot, run({ url: 'https://u:p@dev.example.test/x' })).problems.some((p) => p.includes('user name')));
-  assert.ok(checkRun(snapshot, run({ url: 'https://evil.example.com/x' })).problems.some((p) => p.includes('not an enabled environment')));
+  assert.ok(checkRun(snapshot, run({ url: 'https://evil.example.com/x' })).problems.some((p) => p.includes('selected environment origin')));
   assert.ok(checkRun(snapshot, run({ url: 'not a url' })).problems.includes('The request address is not valid.'));
 });
 
@@ -67,11 +71,11 @@ test('when confirmation is required, the exact environment name must be typed ba
 });
 
 test('when confirmation is not required, no name is needed, and production is reported', () => {
-  const post = run({ method: 'POST', environmentName: 'Production', confirmEnvironment: '', confirmRequired: false });
-  const ok = checkRun(snapshot, post);
+  const post = run({ method: 'POST', environmentId: 'prod', environmentName: 'Production', confirmEnvironment: '', confirmRequired: false });
+  const ok = checkRun(snapshot, { ...post, url: 'https://prod.example.test/items' });
   assert.deepEqual(ok.problems, []);
   assert.equal(ok.production, true);
-  assert.ok(checkRun(snapshot, { ...post, confirmRequired: true }).problems.some((p) => p.startsWith('Type the environment name')));
+  assert.ok(checkRun(snapshot, { ...post, url: 'https://prod.example.test/items', confirmRequired: true }).problems.some((p) => p.startsWith('Type the environment name')));
 });
 
 test('incomplete contracts need an explicit acceptance', () => {

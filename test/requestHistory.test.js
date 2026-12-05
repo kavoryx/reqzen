@@ -10,7 +10,10 @@ function sample(id = 'run:1') {
   return {
     id,
     workspaceId: 'workspace:1',
-    operation: { operationId: 'orders:create', method: 'POST', path: '/orders', summary: 'Create order' },
+    operation: {
+      operationId: 'orders:create', serviceId: 'orders', serviceName: 'Orders', contractVersion: 'v1',
+      method: 'POST', path: '/orders', summary: 'Create order',
+    },
     environmentName: 'Local',
     request: {
       method: 'POST',
@@ -78,6 +81,19 @@ test('paginates and searches history without mixing an empty workspace with othe
   assert.equal(new Set([...first.entries, ...second.entries].map((entry) => entry.id)).size, 10);
   assert.equal(store.listPage({ workspaceId: '' }).total, 1);
   fs.rmSync(directory, { recursive: true });
+});
+
+test('recent APIs deduplicate executions by canonical workspace identity and hide dismissed keys', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-recent-'));
+  const store = requestHistory.createStore(path.join(directory, 'history.json'));
+  store.add(sample('first'), String);
+  store.add({ ...sample('second'), operation: { ...sample().operation, summary: 'Latest' } }, String);
+  store.add({ ...sample('other'), workspaceId: 'workspace:2' }, String);
+  const recent = store.listRecent();
+  assert.equal(recent.length, 2);
+  assert.equal(recent[0].workspaceId, 'workspace:2');
+  const hidden = new Set([recent[0].key]);
+  assert.equal(store.listRecent({ hiddenKeys: hidden }).length, 1);
 });
 
 test('retention keeps pinned entries and the most recent regular entries', () => {
