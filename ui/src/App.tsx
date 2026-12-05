@@ -13,7 +13,7 @@ import {
 } from './apiSearch.mjs';
 
 type View = 'home' | 'catalog' | 'collections' | 'settings';
-type LibraryTab = 'collections' | 'favorites' | 'saved-requests' | 'hidden-apis';
+type LibraryTab = 'collections' | 'favorites' | 'recent' | 'saved-requests' | 'hidden-apis';
 type SettingsSection = 'appearance' | 'shortcuts' | 'api-search' | 'contracts' | 'environments' | 'variables' | 'tokens' | 'ai' | 'documentation' | 'scan-rules' | 'privacy';
 type Severity = 'success' | 'error' | 'info';
 const defaultSettingsOrder: SettingsSection[] = [
@@ -133,6 +133,10 @@ interface Preferences {
     retentionDays: number;
     maxEntries: number;
   };
+  sidebar: {
+    favouritesCollapsed: boolean;
+    recentCollapsed: boolean;
+  };
   settingsOrder: SettingsSection[];
 }
 
@@ -174,6 +178,28 @@ interface RequestHistoryEntry {
   requestUrl?: string;
   outcome: 'success' | 'http-error' | 'network-error' | 'validation-error';
   pinned: boolean;
+}
+
+interface RecentApi {
+  key: string;
+  historyId: string;
+  workspaceId: string;
+  operationId: string;
+  operation: {
+    operationId: string;
+    serviceId: string;
+    serviceName: string;
+    contractVersion: string;
+    method: string;
+    path: string;
+    summary: string;
+  };
+  createdAt: string;
+  environmentName: string;
+  status: number | null;
+  outcome: RequestHistoryEntry['outcome'];
+  snapshotName: string;
+  available: boolean;
 }
 
 interface TokenType {
@@ -231,6 +257,10 @@ const defaultPreferences: Preferences = {
     mode: 'local',
     retentionDays: 30,
     maxEntries: 2000,
+  },
+  sidebar: {
+    favouritesCollapsed: false,
+    recentCollapsed: false,
   },
   settingsOrder: [...defaultSettingsOrder],
 };
@@ -829,6 +859,9 @@ function TokenTypeDialog({
         environmentId: environment.environmentId || environment.id,
         bearer: tokensByEnvironment[environment.environmentId || environment.id || ''] || '',
         confirmWrite: confirmed,
+        confirmInsecure: draft.url?.startsWith('http:')
+          && ['bearer', 'basic'].includes(draft.auth || 'none')
+          && window.confirm('This token request sends authentication over unencrypted HTTP. Continue only if you trust this exact address.'),
         acceptIncomplete: false,
         validateConfig: true,
       }));
@@ -1074,6 +1107,7 @@ function App() {
   const [snapshotName, setSnapshotName] = useState('');
   const [preferences, setPreferences] = useState<Preferences>(defaultPreferences);
   const [library, setLibrary] = useState<Library>({ favourites: [], collections: [], hiddenApis: [] });
+  const [recentApis, setRecentApis] = useState<RecentApi[]>([]);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('collections');
   const [variables, setVariables] = useState<Variable[]>([]);
   const [customRequests, setCustomRequests] = useState<Array<Record<string, unknown>>>([]);
@@ -1119,7 +1153,9 @@ function App() {
     url: string;
     headers: Record<string, string>;
     body: string | null;
+    environmentId: string;
     environmentName: string;
+    insecure: boolean;
     token: string;
     useAccessToken: boolean;
     acceptIncomplete: boolean;
@@ -1161,6 +1197,7 @@ function App() {
   const [tokenTypes, setTokenTypes] = useState<TokenType[]>([]);
   const [tokenEditor, setTokenEditor] = useState<TokenType | null>(null);
   const [shareSnapshotOpen, setShareSnapshotOpen] = useState(false);
+  const [snapshotMergeOpen, setSnapshotMergeOpen] = useState(false);
   const [customFieldEditorOpen, setCustomFieldEditorOpen] = useState(false);
   const [scanRulesText, setScanRulesText] = useState('');
   const [aiStatus, setAiStatus] = useState('');
@@ -1239,6 +1276,11 @@ function App() {
     setActiveSnapshotId(String(data.activeId || ''));
   }, [desktop]);
 
+  const refreshRecentApis = useCallback(async () => {
+    const result = record(await desktop.listRecentApis({ limit: 100 }));
+    setRecentApis(arrayOf<RecentApi>(result.entries));
+  }, [desktop]);
+
   const refreshSettingsData = useCallback(async () => {
     const [envResult, variableResult, confirmationResult, libraryResult, requestResult, tokenResult, scanResult] = await Promise.all([
       desktop.listEnvironments(),
@@ -1267,7 +1309,11 @@ function App() {
           yours: false,
         };
       });
-    const nextEnvironments = [...builtIns, ...yours];
+    const order = arrayOf<string>(envData.order);
+    const positions = new Map(order.map((id, index) => [id, index]));
+    const nextEnvironments = [...builtIns, ...yours].sort((left, right) =>
+      (positions.get(left.id || left.environmentId || '') ?? Number.MAX_SAFE_INTEGER)
+      - (positions.get(right.id || right.environmentId || '') ?? Number.MAX_SAFE_INTEGER));
     setEnvironments(nextEnvironments);
     if (!activeEnvironmentId || !nextEnvironments.some((environment) =>
       (environment.id || environment.environmentId) === activeEnvironmentId)) {
@@ -1296,6 +1342,10 @@ function App() {
   }, [platform, preferences]);
 
   useEffect(() => {
+    refreshRecentApis().catch(() => setRecentApis([]));
+  }, [refreshRecentApis, response]);
+
+  useEffect(() => {
     let active = true;
     Promise.all([desktop.getPreferences(), desktop.lastSnapshot(), desktop.getDocs(), desktop.modelStatus()])
       .then(async ([preferenceResult, lastSnapshot, docsResult, modelResult]) => {
@@ -1317,6 +1367,7 @@ function App() {
         const savedShortcuts = record(saved.shortcuts);
         const savedSearch = record(saved.apiSearch);
         const savedHistory = record(saved.requestHistory);
+        const savedSidebar = record(saved.sidebar);
         const shortcuts = Object.fromEntries(Object.entries(defaultPreferences.shortcuts).map(([action, fallback]) =>
           [action, typeof savedShortcuts[action] === 'string' ? String(savedShortcuts[action]) : fallback])) as Record<ShortcutAction, string>;
         const savedSettingsOrder = arrayOf<string>(saved.settingsOrder);
@@ -1351,6 +1402,10 @@ function App() {
             maxEntries: typeof savedHistory.maxEntries === 'number' && savedHistory.maxEntries >= 10
               ? savedHistory.maxEntries
               : defaultPreferences.requestHistory.maxEntries,
+          },
+          sidebar: {
+            favouritesCollapsed: savedSidebar.favouritesCollapsed === true,
+            recentCollapsed: savedSidebar.recentCollapsed === true,
           },
           settingsOrder,
         });
@@ -1684,11 +1739,13 @@ function App() {
     url: string,
     headers: Record<string, string>,
     body: string | null,
+    environmentId: string,
     environmentName: string,
     confirmedName = '',
     accept = false,
     requestToken = '',
     useAccessToken = true,
+    confirmInsecure = false,
   ) => {
     const requestKey = JSON.stringify([activeSnapshotId, operation.operationId]);
     setBusy(true);
@@ -1698,6 +1755,7 @@ function App() {
         url,
         headers,
         body,
+        environmentId,
         environmentName,
         confirmEnvironment: confirmedName,
         confirmWrite: false,
@@ -1705,6 +1763,7 @@ function App() {
         token: requestToken,
         noAuth: !useAccessToken,
         operation,
+        confirmInsecure,
       }));
       responsesByRequest.current.set(requestKey, result);
       if (currentRequestKey.current === requestKey) setResponse(result);
@@ -1734,6 +1793,7 @@ function App() {
     const requestEnvironment = environments.find((environment) =>
       (environment.id || environment.environmentId) === requestEnvironmentId);
     const environmentName = requestEnvironment?.name || '';
+    const environmentId = requestEnvironment?.environmentId || requestEnvironment?.id || '';
     if (!requestEnvironment || !environmentName) {
       notify('Choose an enabled environment before sending a request.', 'error');
       return;
@@ -1783,14 +1843,20 @@ function App() {
     try {
       const confirmation = await desktop.confirmationRequired({ environmentName, method: selectedOperation.httpMethod });
       const contractNeedsConfirmation = selectedOperation.schemaComplete === false && !acceptIncomplete;
-      if (confirmation.required || contractNeedsConfirmation) {
+      const sensitiveRequest = (!requestUseAccessToken ? false : !!effectiveRequestToken)
+        || Object.keys(headers).some((name) => /authorization|cookie|token|key|secret/i.test(name))
+        || /token|password|secret|api.?key/i.test(body || '');
+      const insecure = url.startsWith('http:') && sensitiveRequest;
+      if (confirmation.required || contractNeedsConfirmation || insecure) {
         setConfirmText('');
         setConfirmationPrompt({
           operation: selectedOperation,
           url,
           headers,
           body,
+          environmentId,
           environmentName,
+          insecure,
           token: effectiveRequestToken,
           useAccessToken: requestUseAccessToken,
           acceptIncomplete: contractNeedsConfirmation || acceptIncomplete,
@@ -1802,7 +1868,8 @@ function App() {
       notify(`Could not check the environment confirmation settings: ${errorMessage(error)}`, 'error');
       return;
     }
-    await runOperation(selectedOperation, url, headers, body, environmentName, '', acceptIncomplete, effectiveRequestToken, requestUseAccessToken);
+    await runOperation(selectedOperation, url, headers, body, environmentId, environmentName, '', acceptIncomplete,
+      effectiveRequestToken, requestUseAccessToken);
   }, [acceptIncomplete, activeSnapshotId, desktop, environments, notify, preferences.showHeaderParameters, requestBody, requestEnvironmentId, requestHeaders, requestToken, requestUseAccessToken, requestValues, runOperation, selectedOperation]);
 
   useEffect(() => {
@@ -2169,6 +2236,48 @@ function App() {
     setAcceptIncomplete(preferences.acceptAllIncompleteContracts
       || preferences.acceptedIncompleteServices.includes(operation.serviceId || operation.serviceName));
     setResponse(responsesByRequest.current.get(JSON.stringify([activeSnapshotId, operation.operationId])) || null);
+  };
+
+  const openRecentApi = async (recent: RecentApi) => {
+    try {
+      if (recent.workspaceId !== activeSnapshotId) {
+        const selected = record(await desktop.selectSnapshot(recent.workspaceId));
+        const problem = resultError(selected);
+        if (problem) throw new Error(problem);
+        const saved = record(selected.snapshot);
+        if (typeof saved.text !== 'string' || typeof saved.name !== 'string') throw new Error('The snapshot is unavailable.');
+        const parsed = parseSnapshot(saved.text);
+        setSnapshot(parsed);
+        setSnapshotName(saved.name);
+        setActiveSnapshotId(String(saved.id || recent.workspaceId));
+        setView('catalog');
+        const operation = parsed.operations.find((item) =>
+          item.operationId === recent.operationId
+          && item.httpMethod === recent.operation.method
+          && item.pathTemplate === recent.operation.path);
+        if (!operation) throw new Error('This API no longer exists in the snapshot.');
+        openOperation(operation);
+        return;
+      }
+      const operation = snapshot?.operations.find((item) =>
+        item.operationId === recent.operationId
+        && item.httpMethod === recent.operation.method
+        && item.pathTemplate === recent.operation.path);
+      if (!operation) throw new Error('This API no longer exists in the snapshot.');
+      openOperation(operation);
+    } catch (error) {
+      notify(`Could not open recent API: ${errorMessage(error)}`, 'error');
+    }
+  };
+
+  const hideRecentApi = async (key: string) => {
+    const result = record(await desktop.hideRecentApi(key));
+    const problem = resultError(result);
+    if (problem) {
+      notify(problem, 'error');
+      return;
+    }
+    await refreshRecentApis();
   };
 
   const applyRequestDocument = async () => {
@@ -2538,6 +2647,7 @@ function App() {
     setGlobalTokenStatus('Generating token…');
     try {
       const result = record(await desktop.fetchToken({
+        tokenTypeId: globalTokenTypeId,
         environmentId: activeEnvironment.environmentId || activeEnvironment.id,
         url: tokenType.url,
         method: tokenType.method || 'POST',
@@ -2549,6 +2659,9 @@ function App() {
         basic: tokenType.basic,
         bearer: token,
         confirmWrite: true,
+        confirmInsecure: tokenType.url?.startsWith('http:')
+          && ['bearer', 'basic'].includes(tokenType.auth || 'none')
+          && window.confirm('This token request sends authentication over unencrypted HTTP. Continue only if you trust this exact address.'),
         acceptIncomplete: false,
       }));
       const problem = resultError(result);
@@ -2839,10 +2952,16 @@ function App() {
                 </div>
               ))}
               <button type="button" className="sidebar-add-source" onClick={() => { void openSnapshot(); }}>＋ Add snapshot</button>
+              {workspaceSnapshots.length > 1 && <button type="button" className="sidebar-add-source" onClick={() => setSnapshotMergeOpen(true)}>⇄ Merge snapshots</button>}
             </div>
             <div className="sidebar-group">
-              <p className="sidebar-label">Favorite APIs {library.favourites.length > 0 && <button type="button" onClick={() => { setLibraryTab('favorites'); setView('collections'); }}>View all</button>}</p>
-              {library.favourites.length ? library.favourites.slice(0, 5).map((item) => {
+              <p className="sidebar-label">
+                <button type="button" className="sidebar-section-toggle" aria-expanded={!preferences.sidebar.favouritesCollapsed} onClick={() => { void savePreference({ sidebar: { ...preferences.sidebar, favouritesCollapsed: !preferences.sidebar.favouritesCollapsed } }); }}>
+                  <span>{preferences.sidebar.favouritesCollapsed ? '›' : '⌄'}</span> Favorite APIs
+                </button>
+                {library.favourites.length > 0 && <button type="button" onClick={() => { setLibraryTab('favorites'); setView('collections'); }}>View all</button>}
+              </p>
+              {!preferences.sidebar.favouritesCollapsed && (library.favourites.length ? library.favourites.slice(0, 5).map((item) => {
                 const operation = snapshot?.operations.find((row) => row.operationId === item.operationId);
                 return (
                   <div className="sidebar-favourite-row" key={`${item.serviceName}-${item.httpMethod}-${item.pathTemplate}`}>
@@ -2852,7 +2971,23 @@ function App() {
                     <button className="sidebar-favourite-remove" type="button" aria-label={`Remove ${item.pathTemplate} from Favorites`} title="Remove from Favorites" onClick={() => { void removeFavouriteItem(item); }}>×</button>
                   </div>
                 );
-              }) : <p className="sidebar-empty">Favorite APIs to keep them close.</p>}
+              }) : <p className="sidebar-empty">Favorite APIs to keep them close.</p>)}
+            </div>
+            <div className="sidebar-group sidebar-recent-group">
+              <p className="sidebar-label">
+                <button type="button" className="sidebar-section-toggle" aria-expanded={!preferences.sidebar.recentCollapsed} onClick={() => { void savePreference({ sidebar: { ...preferences.sidebar, recentCollapsed: !preferences.sidebar.recentCollapsed } }); }}>
+                  <span>{preferences.sidebar.recentCollapsed ? '›' : '⌄'}</span> Recent APIs
+                </button>
+                {recentApis.length > 0 && <button type="button" onClick={() => { setLibraryTab('recent'); setView('collections'); }}>View all</button>}
+              </p>
+              {!preferences.sidebar.recentCollapsed && (recentApis.length ? recentApis.slice(0, 5).map((item) => (
+                <div className="sidebar-favourite-row" key={item.key}>
+                  <button className="sidebar-favourite" type="button" disabled={!item.available} onClick={() => { void openRecentApi(item); }} title={`${item.snapshotName} · ${item.status === null ? item.outcome : `HTTP ${item.status}`}`}>
+                    <MethodBadge method={item.operation.method} /><span>{item.operation.path}</span>
+                  </button>
+                  <button className="sidebar-favourite-remove" type="button" aria-label={`Remove ${item.operation.path} from Recent APIs`} onClick={() => { void hideRecentApi(item.key); }}>×</button>
+                </div>
+              )) : <p className="sidebar-empty">Executed APIs will appear here.</p>)}
             </div>
             <div className="sidebar-bottom">
               <NavButton active={view === 'settings'} onClick={() => openSettings()} icon="⚙">Settings</NavButton>
@@ -2928,6 +3063,16 @@ function App() {
               onTab={setLibraryTab}
               customRequests={customRequests}
               operations={snapshot?.operations || []}
+              recentApis={recentApis}
+              onOpenRecent={(item) => { void openRecentApi(item); }}
+              onHideRecent={(key) => { void hideRecentApi(key); }}
+              onClearRecent={async () => {
+                const result = record(await desktop.clearRecentApis());
+                const problem = resultError(result);
+                if (problem) throw new Error(problem);
+                setRecentApis([]);
+                notify('Recent API history cleared. Per-API history was not changed.', 'success');
+              }}
               onCreate={() => setCollectionEditor('')}
               onNewRequest={() => setCustomRequestEditor(true)}
               onOpen={openOperation}
@@ -2957,6 +3102,16 @@ function App() {
               onAddEnvironment={() => setEnvironmentEditor({ name: '', baseUrl: '', enabled: true })}
               onEditEnvironment={setEnvironmentEditor}
               onDeleteEnvironment={(environment) => { void deleteEnvironment(environment); }}
+              onReorderEnvironments={async (ids) => {
+                const result = record(await desktop.saveEnvironmentOrder(ids));
+                const problem = resultError(result);
+                if (problem) throw new Error(problem);
+                const positions = new Map(ids.map((id, index) => [id, index]));
+                setEnvironments((current) => current.slice().sort((left, right) =>
+                  (positions.get(left.id || left.environmentId || '') ?? 9999)
+                  - (positions.get(right.id || right.environmentId || '') ?? 9999)));
+                notify('Environment order saved.', 'success');
+              }}
               onAddVariable={() => setVariableEditor({ id: '', name: '', value: '', byEnvironment: {} })}
               onEditVariable={setVariableEditor}
               onDeleteVariable={(variable) => { void deleteVariable(variable); }}
@@ -3116,6 +3271,19 @@ function App() {
       )}
 
       {shareSnapshotOpen && snapshot && <ShareSnapshotDialog services={snapshot.services} environments={environments} tokenTypes={tokenTypes} variables={variables} defaultEnvironmentId={activeEnvironmentId} onExport={exportSnapshot} onClose={() => setShareSnapshotOpen(false)} />}
+      {snapshotMergeOpen && (
+        <SnapshotMergeDialog
+          snapshots={workspaceSnapshots}
+          initialDestinationId={activeSnapshotId}
+          onClose={() => setSnapshotMergeOpen(false)}
+          onMerged={async (destinationId) => {
+            await refreshWorkspaceSnapshots();
+            if (destinationId === activeSnapshotId) await selectSnapshot(destinationId);
+            setSnapshotMergeOpen(false);
+            notify('Snapshots merged. Review the destination catalog before sending requests.', 'success');
+          }}
+        />
+      )}
       {customFieldEditorOpen && snapshot && (
         <CustomFieldDialog
           initial={apiFieldsFor(snapshot)}
@@ -3134,7 +3302,7 @@ function App() {
             <Field label="Environment name"><input name="name" autoFocus defaultValue={environmentEditor.name} required maxLength={80} placeholder="Development" /></Field>
             <Field label="Base address"><input name="baseUrl" defaultValue={environmentEditor.baseUrl} required placeholder="https://api.example.com" /></Field>
             <label className="check-row"><input type="checkbox" name="production" defaultChecked={environmentEditor.production} /> <span><strong>Production environment</strong><small>Write requests will ask for an additional typed confirmation.</small></span></label>
-            <label className="check-row"><input type="checkbox" name="enabled" defaultChecked={environmentEditor.enabled !== false} /> <span><strong>Enabled</strong><small>Only enabled HTTPS environment hosts are allowed for API requests.</small></span></label>
+            <label className="check-row"><input type="checkbox" name="enabled" defaultChecked={environmentEditor.enabled !== false} /> <span><strong>Enabled</strong><small>Requests are restricted to this exact configured HTTP or HTTPS origin.</small></span></label>
             <div className="dialog-actions"><Button type="button" onClick={() => setEnvironmentEditor(null)}>Cancel</Button><Button variant="primary" type="submit">Save environment</Button></div>
           </form>
         </Dialog>
@@ -3215,8 +3383,10 @@ function App() {
 
       {confirmationPrompt && (
         <Dialog
-          title={confirmationPrompt.required ? 'Confirm this request' : 'Incomplete API contract'}
-          detail={confirmationPrompt.required
+          title={confirmationPrompt.insecure ? 'Confirm unencrypted request' : confirmationPrompt.required ? 'Confirm this request' : 'Incomplete API contract'}
+          detail={confirmationPrompt.insecure
+            ? 'This HTTP request may contain credentials or sensitive data. Confirm only if you trust the exact destination.'
+            : confirmationPrompt.required
             ? 'This environment or request method requires deliberate confirmation before it can be sent.'
             : 'Some contract details are missing. Review the request and confirm to continue.'}
           onClose={() => { setConfirmationPrompt(null); setConfirmText(''); }}
@@ -3239,11 +3409,12 @@ function App() {
               onClick={() => {
                 const prompt = confirmationPrompt;
                 setConfirmationPrompt(null);
-                void runOperation(prompt.operation, prompt.url, prompt.headers, prompt.body, prompt.environmentName,
-                  prompt.required ? confirmText : '', prompt.acceptIncomplete, prompt.token, prompt.useAccessToken);
+                void runOperation(prompt.operation, prompt.url, prompt.headers, prompt.body, prompt.environmentId,
+                  prompt.environmentName, prompt.required ? confirmText : '', prompt.acceptIncomplete,
+                  prompt.token, prompt.useAccessToken, prompt.insecure);
                 setConfirmText('');
               }}
-            >Review and send</Button>
+            >{confirmationPrompt.insecure ? 'Send over HTTP' : 'Review and send'}</Button>
           </div>
         </Dialog>
       )}
@@ -4137,6 +4308,7 @@ function RequestDialog({
     setTokenStatus('');
     try {
       const result = record(await window.desktop.fetchToken({
+        tokenTypeId: tokenType.id,
         environmentId: environment.environmentId || environment.id,
         url: tokenType.url,
         method: tokenType.method || 'POST',
@@ -4148,6 +4320,9 @@ function RequestDialog({
         basic: tokenType.basic,
         bearer: token,
         confirmWrite: true,
+        confirmInsecure: tokenType.url?.startsWith('http:')
+          && ['bearer', 'basic'].includes(tokenType.auth || 'none')
+          && window.confirm('This token request sends authentication over unencrypted HTTP. Continue only if you trust this exact address.'),
         acceptIncomplete: false,
       }));
       const problems = arrayOf<string>(result.problems);
@@ -4779,12 +4954,159 @@ function UseResponseValueDialog({
   );
 }
 
+type MergeRow = {
+  index: number;
+  key: string;
+  category: 'new' | 'existing' | 'changed' | 'collision';
+  identity: { method: string; path: string; serviceName: string; version: string };
+  operation: Operation;
+  destinationOperation: Operation | null;
+};
+
+function SnapshotMergeDialog({
+  snapshots,
+  initialDestinationId,
+  onClose,
+  onMerged,
+}: {
+  snapshots: WorkspaceSnapshot[];
+  initialDestinationId: string;
+  onClose: () => void;
+  onMerged: (destinationId: string) => Promise<void>;
+}) {
+  const [sourceId, setSourceId] = useState('');
+  const [destinationId, setDestinationId] = useState(initialDestinationId);
+  const [strategy, setStrategy] = useState<'all' | 'differences' | 'selected'>('differences');
+  const [rows, setRows] = useState<MergeRow[]>([]);
+  const [actions, setActions] = useState<Record<number, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const applyStrategy = (next: typeof strategy, compared: MergeRow[] = rows) => {
+    setStrategy(next);
+    setActions(Object.fromEntries(compared.map((row) => [row.index,
+      row.category === 'new' && next !== 'selected' ? 'add'
+        : row.category === 'changed' && next === 'all' ? 'update' : 'skip',
+    ])));
+  };
+  const compare = async () => {
+    setBusy(true);
+    setError('');
+    setRows([]);
+    try {
+      const result = record(await window.desktop.compareSnapshots({ sourceId, destinationId }));
+      const problem = resultError(result);
+      if (problem) throw new Error(problem);
+      const compared = arrayOf<MergeRow>(result.results);
+      setRows(compared);
+      applyStrategy(strategy, compared);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const selectedCount = Object.values(actions).filter((action) => action !== 'skip').length;
+  const merge = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = record(await window.desktop.mergeSnapshots({
+        sourceId,
+        destinationId,
+        actions: rows.map((row) => ({ index: row.index, action: actions[row.index] || 'skip' })),
+      }));
+      const problem = resultError(result);
+      if (problem) throw new Error(problem);
+      await onMerged(destinationId);
+    } catch (caught) {
+      setError(errorMessage(caught));
+      setBusy(false);
+    }
+  };
+  const categories = ['new', 'existing', 'changed', 'collision'];
+  return (
+    <Dialog title="Merge snapshots" detail="Compare APIs, review every add or update, then commit to the destination. The source remains unchanged." onClose={busy ? () => {} : onClose} className="wide-dialog">
+      <div className="snapshot-merge">
+        <div className="form-grid">
+          <Field label="Source snapshot">
+            <select value={sourceId} disabled={busy} onChange={(event) => { setSourceId(event.target.value); setRows([]); }}>
+              <option value="">Choose source</option>
+              {snapshots.map((item) => <option value={item.id} key={item.id} disabled={item.id === destinationId}>{item.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Destination snapshot">
+            <select value={destinationId} disabled={busy} onChange={(event) => { setDestinationId(event.target.value); setRows([]); }}>
+              <option value="">Choose destination</option>
+              {snapshots.map((item) => <option value={item.id} key={item.id} disabled={item.id === sourceId}>{item.name}</option>)}
+            </select>
+          </Field>
+        </div>
+        <div className="merge-strategies" role="radiogroup" aria-label="Merge strategy">
+          {([
+            ['differences', 'Merge only differences', 'Add APIs missing from the destination.'],
+            ['all', 'Merge all', 'Add missing APIs and explicitly update changed definitions.'],
+            ['selected', 'Select APIs', 'Choose Add, Update, or Skip for each result.'],
+          ] as const).map(([id, title, description]) => (
+            <button type="button" role="radio" aria-checked={strategy === id} className={strategy === id ? 'selected' : ''} key={id} onClick={() => applyStrategy(id)}>
+              <strong>{title}</strong><small>{description}</small>
+            </button>
+          ))}
+        </div>
+        <div className="button-row">
+          <Button disabled={!sourceId || !destinationId || sourceId === destinationId || busy} onClick={() => { void compare(); }}>{busy && rows.length === 0 ? 'Comparing…' : 'Compare APIs'}</Button>
+        </div>
+        {error && <p className="field-error" role="alert">{error}</p>}
+        {rows.length > 0 && (
+          <div className="merge-review">
+            <div className="merge-counts">
+              {categories.map((category) => <span key={category}><b>{rows.filter((row) => row.category === category).length}</b>{category}</span>)}
+              <span><b>{selectedCount}</b>selected</span>
+            </div>
+            <div className="merge-table" role="table" aria-label="Snapshot API comparison">
+              {rows.map((row) => (
+                <div className="merge-row" role="row" key={`${row.key}-${row.index}`}>
+                  <MethodBadge method={row.identity.method} />
+                  <code>{row.identity.path}</code>
+                  <span>{row.identity.serviceName}</span>
+                  <span className={`merge-category ${row.category}`}>{row.category}</span>
+                  <select
+                    aria-label={`Action for ${row.identity.method} ${row.identity.path}`}
+                    value={actions[row.index] || 'skip'}
+                    disabled={strategy !== 'selected' || row.category === 'existing' || row.category === 'collision'}
+                    onChange={(event) => setActions((current) => ({ ...current, [row.index]: event.target.value }))}
+                  >
+                    <option value="skip">Skip</option>
+                    {row.category === 'new' && <option value="add">Add</option>}
+                    {row.category === 'changed' && <option value="update">Update</option>}
+                  </select>
+                </div>
+              ))}
+            </div>
+            <p className="privacy-note">Changed APIs are never overwritten silently. Collisions must be resolved in the source or destination before merging.</p>
+          </div>
+        )}
+        <div className="dialog-actions">
+          <Button disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={busy || rows.length === 0 || selectedCount === 0} onClick={() => { void merge(); }}>
+            {busy ? 'Merging…' : `Merge ${selectedCount} change${selectedCount === 1 ? '' : 's'}`}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 function Collections({
   library,
   activeTab,
   onTab,
   customRequests,
   operations,
+  recentApis,
+  onOpenRecent,
+  onHideRecent,
+  onClearRecent,
   onCreate,
   onNewRequest,
   onOpen,
@@ -4804,6 +5126,10 @@ function Collections({
   onTab: (tab: LibraryTab) => void;
   customRequests: Array<Record<string, unknown>>;
   operations: Operation[];
+  recentApis: RecentApi[];
+  onOpenRecent: (item: RecentApi) => void;
+  onHideRecent: (key: string) => void;
+  onClearRecent: () => Promise<void>;
   onCreate: () => void;
   onNewRequest: () => void;
   onOpen: (operation: Operation) => void;
@@ -4823,6 +5149,7 @@ function Collections({
   const [collectionToDelete, setCollectionToDelete] = useState<Library['collections'][number] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [savedRequestToDelete, setSavedRequestToDelete] = useState<Record<string, unknown> | null>(null);
+  const [clearRecentConfirm, setClearRecentConfirm] = useState(false);
   const [query, setQuery] = useState('');
   const importCollection = async () => {
     setImporting(true);
@@ -4871,6 +5198,7 @@ function Collections({
   const tabs: Array<{ id: LibraryTab; label: string; count: number }> = [
     { id: 'collections', label: 'Collections', count: library.collections.length },
     { id: 'favorites', label: 'Favorites', count: library.favourites.length },
+    { id: 'recent', label: 'Recent APIs', count: recentApis.length },
     { id: 'saved-requests', label: 'Saved requests', count: customRequests.length },
     { id: 'hidden-apis', label: 'Hidden APIs', count: library.hiddenApis.length },
   ];
@@ -4882,6 +5210,7 @@ function Collections({
           {activeTab === 'collections' && <Button onClick={() => { void importCollection(); }} disabled={importing}>Import collection</Button>}
           {activeTab === 'collections' && <Button variant="primary" onClick={onCreate}>＋ New collection</Button>}
           {activeTab === 'favorites' && <Button variant="primary" onClick={onBrowseCatalog}>Browse APIs</Button>}
+          {activeTab === 'recent' && recentApis.length > 0 && <Button onClick={() => setClearRecentConfirm(true)}>Clear history</Button>}
           {activeTab === 'saved-requests' && <Button variant="primary" onClick={onNewRequest}>＋ New request</Button>}
           {activeTab === 'hidden-apis' && <Button onClick={onBrowseCatalog}>Review catalog</Button>}
         </div>
@@ -4932,6 +5261,24 @@ function Collections({
             const operation = operationFor(item);
             return <div key={`${item.httpMethod} ${item.serviceName} ${item.pathTemplate}`} className="saved-item"><button type="button" className="saved-item-main" disabled={!operation} onClick={() => operation && onOpen(operation)}><MethodBadge method={item.httpMethod} /><code>{item.pathTemplate}</code><span>{item.serviceName}</span><b>→</b></button><button type="button" className="icon-button remove-saved-button" aria-label={`Remove ${item.pathTemplate} from Favorites`} title="Remove from Favorites" onClick={() => onRemoveFavourite(item)}>×</button></div>;
           })}</div> : <EmptyState title={query ? 'No matching favorites' : 'No favorites yet'} text={query ? 'Try a different path, method, or service.' : 'Open an API and select Add to Favorites for quick access.'} action={!query ? <Button onClick={onBrowseCatalog}>Browse APIs</Button> : undefined} />
+        )}
+        {activeTab === 'recent' && (
+          recentApis.filter((item) =>
+            `${item.operation.method} ${item.operation.path} ${item.operation.serviceName} ${item.snapshotName}`.toLowerCase().includes(normalizedQuery)
+          ).length ? <div className="saved-items">{recentApis.filter((item) =>
+            `${item.operation.method} ${item.operation.path} ${item.operation.serviceName} ${item.snapshotName}`.toLowerCase().includes(normalizedQuery)
+          ).map((item) => (
+            <div className="saved-item recent-api-row" key={item.key}>
+              <button type="button" className="saved-item-main" disabled={!item.available} onClick={() => onOpenRecent(item)}>
+                <MethodBadge method={item.operation.method} />
+                <code>{item.operation.path}</code>
+                <span>{item.snapshotName} · {item.status === null ? item.outcome : `HTTP ${item.status}`}</span>
+                <small>{new Date(item.createdAt).toLocaleString()}</small>
+                <b>→</b>
+              </button>
+              <button type="button" className="icon-button remove-saved-button" aria-label={`Remove ${item.operation.path} from Recent APIs`} onClick={() => onHideRecent(item.key)}>×</button>
+            </div>
+          ))}</div> : <EmptyState title={query ? 'No matching recent APIs' : 'No recent APIs yet'} text={query ? 'Try another method, path, service, or snapshot.' : 'Execute an API and its latest result will appear here.'} action={!query ? <Button onClick={onBrowseCatalog}>Browse APIs</Button> : undefined} />
         )}
         {activeTab === 'hidden-apis' && (
           hiddenApis.length ? <div className="saved-items">{hiddenApis.map((item) => (
@@ -5001,6 +5348,24 @@ function Collections({
           </div>
         </Dialog>
       )}
+      {clearRecentConfirm && (
+        <Dialog
+          title="Clear Recent APIs?"
+          detail="This removes the global Recent APIs index. Existing per-API execution history and request details remain available."
+          onClose={() => { if (!deleting) setClearRecentConfirm(false); }}
+        >
+          <div className="dialog-actions">
+            <Button disabled={deleting} onClick={() => setClearRecentConfirm(false)}>Cancel</Button>
+            <Button variant="danger" disabled={deleting} onClick={() => {
+              setDeleting(true);
+              void onClearRecent()
+                .then(() => setClearRecentConfirm(false))
+                .catch((error: unknown) => onNotify(errorMessage(error), 'error'))
+                .finally(() => setDeleting(false));
+            }}>{deleting ? 'Clearing…' : 'Clear history'}</Button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -5043,6 +5408,7 @@ function Settings({
   onAddEnvironment,
   onEditEnvironment,
   onDeleteEnvironment,
+  onReorderEnvironments,
   onAddVariable,
   onEditVariable,
   onDeleteVariable,
@@ -5087,6 +5453,7 @@ function Settings({
   onAddEnvironment: () => void;
   onEditEnvironment: (environment: Environment) => void;
   onDeleteEnvironment: (environment: Environment) => void;
+  onReorderEnvironments: (ids: string[]) => Promise<void>;
   onAddVariable: () => void;
   onEditVariable: (variable: Variable) => void;
   onDeleteVariable: (variable: Variable) => void;
@@ -5131,6 +5498,9 @@ function Settings({
   const [historyStatus, setHistoryStatus] = useState('');
   const [responseMappings, setResponseMappings] = useState<ResponseMapping[]>([]);
   const [mappingError, setMappingError] = useState('');
+  const [draggedEnvironment, setDraggedEnvironment] = useState('');
+  const [environmentDropTarget, setEnvironmentDropTarget] = useState('');
+  const [environmentOrderError, setEnvironmentOrderError] = useState('');
   const searchInstructionsRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     setSearchInstructions(preferences.apiSearch.instructions);
@@ -5244,6 +5614,26 @@ function Settings({
     event.preventDefault();
     const source = event.dataTransfer.getData('text/plain') as SettingsSection;
     if (preferences.settingsOrder.includes(source)) reorderSettings(source, target);
+  };
+  const persistEnvironmentOrder = async (sourceId: string, targetId: string) => {
+    if (!sourceId || sourceId === targetId) return;
+    const ids = environments.map((environment) => environment.environmentId || environment.id || '').filter(Boolean);
+    const from = ids.indexOf(sourceId);
+    const to = ids.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, sourceId);
+    setEnvironmentOrderError('');
+    try {
+      await onReorderEnvironments(ids);
+    } catch (error) {
+      setEnvironmentOrderError(errorMessage(error));
+    }
+  };
+  const moveEnvironment = (id: string, offset: -1 | 1) => {
+    const index = environments.findIndex((environment) => (environment.environmentId || environment.id) === id);
+    const target = environments[index + offset];
+    if (target) void persistEnvironmentOrder(id, target.environmentId || target.id || '');
   };
   const methodsRows = (environment: Environment) => {
     const environmentId = environment.environmentId || environment.id || '';
@@ -5437,13 +5827,43 @@ function Settings({
           {section === 'environments' && (
             <>
               <section className="settings-card">
-                <div className="card-title-row"><div><h2>Environments</h2><p>HTTPS requests are limited to enabled environment hosts.</p></div><Button variant="primary" onClick={onAddEnvironment}>＋ Add environment</Button></div>
-                {environments.length ? environments.map((environment) => (
-                  <div className="environment-card" key={environment.id || environment.environmentId}>
+                <div className="card-title-row"><div><h2>Environments</h2><p>Drag to reorder. Requests are limited to the selected enabled environment's exact origin.</p></div><Button variant="primary" onClick={onAddEnvironment}>＋ Add environment</Button></div>
+                {environmentOrderError && <p className="field-error" role="alert">{environmentOrderError}</p>}
+                {environments.length ? environments.map((environment, index) => {
+                  const id = environment.id || environment.environmentId || '';
+                  return (
+                  <div
+                    className={`environment-card ${environmentDropTarget === id ? 'drop-target' : ''}`}
+                    key={id}
+                    onDragOver={(event) => { event.preventDefault(); setEnvironmentDropTarget(id); }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      void persistEnvironmentOrder(draggedEnvironment || event.dataTransfer.getData('text/plain'), id);
+                      setDraggedEnvironment('');
+                      setEnvironmentDropTarget('');
+                    }}
+                  >
                     <div className="environment-card-head"><span className={`environment-avatar ${environment.production ? 'is-prod' : ''}`}>{environment.name.slice(0, 1).toUpperCase()}</span><div className="environment-card-name"><strong>{environment.name}{environment.production && <span className="prod-badge">PROD</span>}</strong><code>{environment.baseUrl}</code><small>{environment.yours ? 'Your environment' : environment.overridden ? 'Snapshot environment · address overridden' : 'From snapshot'}</small></div><div className="environment-card-actions">{environment.yours && <><button type="button" className="text-button" onClick={() => onEditEnvironment(environment)}>Edit</button><button type="button" className="text-button text-danger" onClick={() => onDeleteEnvironment(environment)}>Remove</button></>}</div></div>
+                    <div className="environment-order-controls">
+                      <button
+                        type="button"
+                        className="environment-drag-handle"
+                        draggable
+                        aria-label={`Drag ${environment.name} to reorder`}
+                        onDragStart={(event) => {
+                          setDraggedEnvironment(id);
+                          event.dataTransfer.effectAllowed = 'move';
+                          event.dataTransfer.setData('text/plain', id);
+                        }}
+                        onDragEnd={() => { setDraggedEnvironment(''); setEnvironmentDropTarget(''); }}
+                        title="Drag to reorder"
+                      >⋮⋮</button>
+                      <button type="button" className="icon-button" aria-label={`Move ${environment.name} up`} disabled={index === 0} onClick={() => moveEnvironment(id, -1)}>↑</button>
+                      <button type="button" className="icon-button" aria-label={`Move ${environment.name} down`} disabled={index === environments.length - 1} onClick={() => moveEnvironment(id, 1)}>↓</button>
+                    </div>
                     <div className="confirmation-settings"><strong>Ask before sending</strong><div>{methodsRows(environment)}</div><small className={environment.production ? 'confirmation-note is-production' : 'confirmation-note'}>{environment.production ? 'Production safety: keep confirmations on for write requests unless your team accepts the risk.' : 'Confirmations apply before the selected HTTP methods are sent.'}</small></div>
                   </div>
-                )) : <EmptyState title="No environments yet" text="Add a base address to prepare requests. Requests will never be sent automatically." action={<Button onClick={onAddEnvironment}>Add environment</Button>} />}
+                ); }) : <EmptyState title="No environments yet" text="Add a base address to prepare requests. Requests will never be sent automatically." action={<Button onClick={onAddEnvironment}>Add environment</Button>} />}
               </section>
             </>
           )}
@@ -5696,7 +6116,7 @@ function Settings({
               </div>
               <div className="privacy-point"><span>01</span><div><strong>Local-first by default</strong><p>Scans run on this computer. GitHub scanning only contacts GitHub; request calls only run after you choose Send.</p></div></div>
               <div className="privacy-point"><span>02</span><div><strong>Credentials are protected</strong><p>Request tokens stay in memory for the current session. Known credentials are redacted from AI prompts and request responses.</p></div></div>
-              <div className="privacy-point"><span>03</span><div><strong>Requests are checked</strong><p>HTTPS destinations are checked against enabled environments. Production, write methods, and incomplete contracts may require extra confirmation.</p></div></div>
+              <div className="privacy-point"><span>03</span><div><strong>Requests are checked</strong><p>HTTP and HTTPS destinations are bound to the selected enabled environment. Sensitive HTTP, production, write methods, and incomplete contracts may require extra confirmation.</p></div></div>
               <div className="privacy-note">Environment and variable values are stored locally. Protect your operating-system account and review exports before sharing.</div>
             </section>
           )}

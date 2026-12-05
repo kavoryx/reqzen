@@ -44,3 +44,25 @@ test('refuses unsupported request protocols in the transport', async () => {
     /Only http and https requests can be sent/,
   );
 });
+
+test('pins an exact approved origin and blocks link-local destinations before connecting', async (t) => {
+  const server = http.createServer((_req, res) => res.end('ok'));
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const port = server.address().port;
+  await assert.doesNotReject(send({
+    method: 'GET', url: `http://127.0.0.1:${port}/`, headers: {}, body: null,
+    policy: { origin: `http://127.0.0.1:${port}`, allowPrivate: true },
+  }));
+  await assert.rejects(send({
+    method: 'GET', url: `http://127.0.0.1:${port}/`, headers: {}, body: null,
+    policy: { origin: `http://localhost:${port}`, allowPrivate: true },
+  }), /no longer matches/);
+  await assert.rejects(send({
+    method: 'GET', url: 'http://169.254.169.254/latest/meta-data', headers: {}, body: null,
+    policy: { origin: 'http://169.254.169.254', allowPrivate: true },
+  }), /blocked link-local/);
+});

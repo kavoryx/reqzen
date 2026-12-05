@@ -63,6 +63,7 @@ test('a workspace export carries token types and values only when asked, and val
   assert.equal(merged.types[0].name, 'Service');
   assert.deepEqual(merged.applied, [{ environmentId: 'env-new', typeId: merged.types[0].id, value: 'svc-secret' }]);
   assert.equal(merged.types[0].operation.pathTemplate, '/auth/v1/token');
+  assert.equal(merged.types[0].approved, false, 'imported token endpoints require local review');
 });
 
 test('a workspace import skips type names already used here', () => {
@@ -73,6 +74,7 @@ test('a workspace import skips type names already used here', () => {
   const existing = [{ id: 'tt:x', name: 'user', mode: 'api', operationId: 'op', operation: null, tokenField: 'access_token', body: '', auth: 'none' }];
   const r = tt.mergeRows(existing, rows, {});
   assert.equal(r.types.length, 2);
+  assert.equal(r.types[1].approved, false);
   assert.equal(r.skipped.length, 1);
   assert.match(r.skipped[0], /already set up/);
 });

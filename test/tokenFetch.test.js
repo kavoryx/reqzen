@@ -16,14 +16,17 @@ test('a token setup needs an API, a valid field name and JSON or an empty body',
     .includes('Only http and https addresses can be used.'));
 });
 
-test('the token call accepts unlisted http and https hosts and still requires confirmation for a POST', () => {
+test('token calls are bound to an approved exact endpoint origin', () => {
   assert.deepEqual(tokenFetch.checkTokenRun(run(), {}, env), []);
-  assert.deepEqual(tokenFetch.checkTokenRun(run({ url: 'https://csp.example.test/token' }), {}, env), []);
-  assert.deepEqual(tokenFetch.checkTokenRun(run({ url: 'http://localhost:8080/token' }), {}, env), []);
+  assert.deepEqual(tokenFetch.checkTokenRun(run({ url: 'https://login.example.test/token' }), {}, env, 'https://login.example.test'), []);
+  assert.ok(tokenFetch.checkTokenRun(run({ url: 'https://csp.example.test/token' }), {}, env)
+    .some((problem) => problem.includes('not approved')));
+  assert.ok(tokenFetch.checkTokenRun(run({
+    url: 'http://localhost:8080/token', auth: 'basic', basic: 'Basic Y2xpZW50OnNlY3JldA==',
+  }), {}, env, 'http://localhost:8080')
+    .some((problem) => problem.includes('authentication')));
   assert.ok(tokenFetch.checkTokenRun(run({ url: 'http://login.example.test/token' }), {}, env)
-    .some((problem) => problem.includes('Plain HTTP is allowed only for localhost')));
-  assert.ok(tokenFetch.validateTokenType({ mode: 'request', url: 'http://login.example.test/token' }).problems
-    .some((problem) => problem.includes('Plain HTTP is allowed only for localhost')));
+    .some((problem) => problem.includes('not approved')));
   assert.ok(tokenFetch.checkTokenRun(run({ url: 'https://csp.example.test/token' }), {}, null)
     .some((p) => p.includes('Choose an environment that is turned on')));
   assert.ok(tokenFetch.checkTokenRun(run({ url: 'ftp://api.example.test/token' }), {}, env).includes('Only http and https addresses can be used.'));
@@ -31,8 +34,10 @@ test('the token call accepts unlisted http and https hosts and still requires co
   assert.ok(tokenFetch.checkTokenRun(run(), { schemaComplete: false }, env).some((p) => p.includes('incomplete')));
 });
 
-test('a separately hosted token endpoint does not need to be added as an environment', () => {
-  assert.deepEqual(tokenFetch.checkTokenRun(run({ url: 'https://login.example.test/oauth/token' }), {}, env), []);
+test('a separately hosted token endpoint requires explicit approval', () => {
+  assert.deepEqual(tokenFetch.checkTokenRun(run({ url: 'https://login.example.test/oauth/token' }), {}, env, 'https://login.example.test'), []);
+  assert.ok(tokenFetch.checkTokenRun(run({ url: 'https://login.example.test/oauth/token' }), {}, env)
+    .some((problem) => problem.includes('not approved')));
 });
 
 test('a manually configured token endpoint does not need a catalog', () => {

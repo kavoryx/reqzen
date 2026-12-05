@@ -6,7 +6,7 @@ const path = require('path');
 const prefs = require('../lib/preferences');
 
 test('unknown values fall back to the defaults', () => {
-  assert.deepEqual(prefs.sanitize({ mode: 'neon', palette: 'teal' }), { mode: 'system', palette: 'teal', wrapText: false, columnWidths: null, textScale: 100, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], showHeaderParameters: false, useAccessTokenByDefault: true, apiSearch: prefs.SEARCH_DEFAULTS, requestHistory: prefs.DEFAULTS.requestHistory, settingsOrder: prefs.SETTINGS_SECTIONS });
+  assert.deepEqual(prefs.sanitize({ mode: 'neon', palette: 'teal' }), { mode: 'system', palette: 'teal', wrapText: false, columnWidths: null, textScale: 100, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], showHeaderParameters: false, useAccessTokenByDefault: true, apiSearch: prefs.SEARCH_DEFAULTS, requestHistory: prefs.DEFAULTS.requestHistory, sidebar: prefs.DEFAULTS.sidebar, settingsOrder: prefs.SETTINGS_SECTIONS });
   assert.deepEqual(prefs.sanitize(null), prefs.DEFAULTS);
 });
 
@@ -17,7 +17,7 @@ test('a missing or damaged file loads as the defaults, and a saved choice round-
   fs.writeFileSync(file, '{oops');
   assert.deepEqual(prefs.load(file), prefs.DEFAULTS);
   prefs.save(file, { mode: 'dark', palette: 'violet', textScale: 130 });
-  assert.deepEqual(prefs.load(file), { mode: 'dark', palette: 'violet', wrapText: false, columnWidths: null, textScale: 130, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], showHeaderParameters: false, useAccessTokenByDefault: true, apiSearch: prefs.SEARCH_DEFAULTS, requestHistory: prefs.DEFAULTS.requestHistory, settingsOrder: prefs.SETTINGS_SECTIONS });
+  assert.deepEqual(prefs.load(file), { mode: 'dark', palette: 'violet', wrapText: false, columnWidths: null, textScale: 130, shortcuts: prefs.SHORTCUTS, acceptAllIncompleteContracts: false, acceptedIncompleteServices: [], showHeaderParameters: false, useAccessTokenByDefault: true, apiSearch: prefs.SEARCH_DEFAULTS, requestHistory: prefs.DEFAULTS.requestHistory, sidebar: prefs.DEFAULTS.sidebar, settingsOrder: prefs.SETTINGS_SECTIONS });
   prefs.save(file, { useAccessTokenByDefault: false });
   assert.equal(prefs.load(file).useAccessTokenByDefault, false);
 });
@@ -29,6 +29,13 @@ test('request history settings validate storage and retention choices', () => {
   assert.deepEqual(prefs.sanitize({
     requestHistory: { mode: 'cloud', retentionDays: 0, maxEntries: 999999 },
   }).requestHistory, prefs.DEFAULTS.requestHistory);
+});
+
+test('sidebar sections collapse independently', () => {
+  assert.deepEqual(prefs.sanitizeSidebar({ favouritesCollapsed: true, recentCollapsed: false }), {
+    favouritesCollapsed: true, recentCollapsed: false,
+  });
+  assert.deepEqual(prefs.sanitizeSidebar({ favouritesCollapsed: 'yes' }), prefs.DEFAULTS.sidebar);
 });
 
 test('text size accepts only supported increments and bounds', () => {
