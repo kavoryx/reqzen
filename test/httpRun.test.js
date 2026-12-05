@@ -66,3 +66,20 @@ test('pins an exact approved origin and blocks link-local destinations before co
     policy: { origin: 'http://169.254.169.254', allowPrivate: true },
   }), /blocked link-local/);
 });
+
+test('supports the HTTP client all-address lookup mode when pinning a resolved origin', async (t) => {
+  const server = http.createServer((_req, res) => res.end('resolved response'));
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '::', resolve);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+
+  const port = server.address().port;
+  const response = await send({
+    method: 'GET', url: `http://localhost:${port}/`, headers: {},
+    body: null, policy: { origin: `http://localhost:${port}`, allowPrivate: true },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.body, 'resolved response');
+});

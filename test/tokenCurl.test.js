@@ -68,6 +68,32 @@ test('imports continuations when whitespace surrounds the backslash', async () =
   assert.equal(result.contentType, 'json');
 });
 
+test('imports copied continuations placed between arguments on the same line', async () => {
+  const { parseTokenCurl } = await helpers;
+  const result = parseTokenCurl(
+    "curl \\\n"
+    + "  --request \\\n"
+    + "  POST \\ 'https://test-auth.example/token?grant_type=client_credentials&orgId=1' \\\n"
+    + "  --header \\\n"
+    + "  'Accept: application/json' \\\n"
+    + "  --header \\\n"
+    + "  'Content-Type: application/x-www-form-urlencoded' \\\n"
+    + "  --header \\\n"
+    + "  'cache-control: no-cache' \\\n"
+    + "  --header \\\n"
+    + "  'Authorization: Basic ZXNyZXdyd2VxcmV0ZWdkZnZmOnFyd2RnZmRnZGZnZmRnZmQ=' \\\n"
+    + "  --data-raw \\\n"
+    + "  ''",
+  );
+  assert.equal(result.method, 'POST');
+  assert.equal(result.url, 'https://test-auth.example/token?grant_type=client_credentials&orgId=1');
+  assert.equal(result.headers, 'Accept: application/json\nContent-Type: application/x-www-form-urlencoded\ncache-control: no-cache');
+  assert.equal(result.contentType, 'form');
+  assert.equal(result.auth, 'basic');
+  assert.equal(result.basic, 'Basic ZXNyZXdyd2VxcmV0ZWdkZnZmOnFyd2RnZmRnZGZnZmRnZmQ=');
+  assert.equal(result.body, '');
+});
+
 test('imports curl continuations from Unix, PowerShell and Windows command prompts', async () => {
   const { parseTokenCurl } = await helpers;
   const variants = [
