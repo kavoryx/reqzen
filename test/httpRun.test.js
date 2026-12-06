@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
-const { send, requestHeaders } = require('../lib/httpRun');
+const { send, requestHeaders, bodyHeaders, inferBodyContentType } = require('../lib/httpRun');
 const { serializeRequestBody } = require('../lib/requestBody');
 
 test('adds bearer auth only when access-token auth is selected', () => {
@@ -14,6 +14,23 @@ test('adds bearer auth only when access-token auth is selected', () => {
   });
   assert.deepEqual(requestHeaders({ Authorization: 'Basic abc' }, 'ignored', true), {
     Authorization: 'Basic abc',
+  });
+});
+
+test('infers a supported content type for request bodies', () => {
+  assert.equal(inferBodyContentType('{"name":"Reqzen"}'), 'application/json');
+  assert.equal(inferBodyContentType('<item>Reqzen</item>'), 'application/xml');
+  assert.equal(inferBodyContentType('name=Reqzen&enabled=true'), 'application/x-www-form-urlencoded');
+  assert.equal(inferBodyContentType('plain text'), 'text/plain; charset=utf-8');
+});
+
+test('adds inferred content type without replacing an explicit header', () => {
+  assert.equal(bodyHeaders({}, '{"ok":true}')['Content-Type'], 'application/json');
+  assert.deepEqual(bodyHeaders({ 'content-type': 'application/custom' }, '{}'), {
+    'content-type': 'application/custom',
+  });
+  assert.deepEqual(bodyHeaders({ Accept: 'application/json' }, null), {
+    Accept: 'application/json',
   });
 });
 
@@ -37,6 +54,28 @@ test('sends HTTP requests to local development servers', async (t) => {
   });
   assert.equal(response.status, 200);
   assert.equal(response.body, 'local response');
+});
+
+test('sends an inferred content type with HTTP request bodies', async (t) => {
+  let receivedContentType = '';
+  const server = http.createServer((req, res) => {
+    receivedContentType = req.headers['content-type'] || '';
+    res.end('ok');
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+
+  const address = server.address();
+  await send({
+    method: 'POST',
+    url: `http://127.0.0.1:${address.port}/items`,
+    headers: {},
+    body: '{"name":"Reqzen"}',
+  });
+  assert.equal(receivedContentType, 'application/json');
 });
 
 test('explains when an HTTPS address points to a plain HTTP server', async (t) => {

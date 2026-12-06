@@ -82,6 +82,8 @@ test('derives and selects OpenAPI request body content types', () => {
   }), 'Application/JSON');
   assert.equal(finalizeContentType({ mode: 'raw', raw: '{"ok":true}' }), 'application/json');
   assert.equal(finalizeContentType({ mode: 'raw', raw: '<item>true</item>' }), 'application/xml');
+  assert.equal(finalizeContentType({ mode: 'raw', raw: 'name=Reqzen&enabled=true' }),
+    'application/x-www-form-urlencoded');
 });
 
 test('constructs exact multipart bytes with an injectable boundary', async () => {
