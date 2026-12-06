@@ -24,11 +24,12 @@ test('a missing or damaged file loads as the defaults, and a saved choice round-
 
 test('request history settings validate storage and retention choices', () => {
   assert.deepEqual(prefs.sanitize({
-    requestHistory: { mode: 'session', retentionDays: 90, maxEntries: 500 },
-  }).requestHistory, { mode: 'session', retentionDays: 90, maxEntries: 500 });
+    requestHistory: { mode: 'session', retentionDays: 90, maxEntries: 500, restoreLastExecution: false },
+  }).requestHistory, { mode: 'session', retentionDays: 90, maxEntries: 500, restoreLastExecution: false });
   assert.deepEqual(prefs.sanitize({
     requestHistory: { mode: 'cloud', retentionDays: 0, maxEntries: 999999 },
   }).requestHistory, prefs.DEFAULTS.requestHistory);
+  assert.equal(prefs.sanitize({}).requestHistory.restoreLastExecution, true);
 });
 
 test('sidebar sections collapse independently', () => {

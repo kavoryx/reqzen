@@ -782,6 +782,7 @@ ipcMain.handle('request:run', async (_event, run) => {
       url: run && run.url,
       headers: effectiveHeaders,
       body: bodyPreview,
+      draft: run && run.draft,
       bodyMetadata,
     },
     response: {
