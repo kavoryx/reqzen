@@ -168,6 +168,7 @@ interface Preferences {
     mode: 'local' | 'session';
     retentionDays: number;
     maxEntries: number;
+    restoreLastExecution: boolean;
   };
   sidebar: {
     favouritesCollapsed: boolean;
@@ -208,6 +209,7 @@ interface RequestHistoryEntry {
       file?: { name: string; size: number; contentType: string };
       files?: Array<{ name: string; fileName: string; size: number }>;
     };
+    draft?: RequestExecutionDraft | null;
   };
   response?: {
     status: number | null;
@@ -243,6 +245,16 @@ interface RecentApi {
   outcome: RequestHistoryEntry['outcome'];
   snapshotName: string;
   available: boolean;
+}
+
+interface RequestExecutionDraft {
+  environmentId: string;
+  useAccessToken: boolean;
+  acceptIncomplete: boolean;
+  values: Record<string, string>;
+  document: string;
+  headers: string;
+  body: RequestBodyDefinition;
 }
 
 interface TokenType {
@@ -300,6 +312,7 @@ const defaultPreferences: Preferences = {
     mode: 'local',
     retentionDays: 30,
     maxEntries: 2000,
+    restoreLastExecution: true,
   },
   sidebar: {
     favouritesCollapsed: false,
@@ -909,6 +922,54 @@ function requestBodyFromOperation(operation: Operation): RequestBodyDefinition {
   return body;
 }
 
+function requestBodyFromHistory(value: unknown, fallback: RequestBodyDefinition): RequestBodyDefinition {
+  const data = record(value);
+  const mode = ['none', 'raw', 'form-urlencoded', 'multipart', 'binary', 'graphql'].includes(String(data.mode))
+    ? data.mode as RequestBodyMode
+    : fallback.mode;
+  const format = ['json', 'xml', 'text', 'javascript', 'html', 'custom'].includes(String(data.format))
+    ? data.format as RequestBodyFormat
+    : fallback.format;
+  const field = (item: unknown): RequestBodyField => {
+    const saved = record(item);
+    return {
+      key: typeof saved.key === 'string' ? saved.key : typeof saved.name === 'string' ? saved.name : '',
+      value: typeof saved.value === 'string' ? saved.value : '',
+      enabled: saved.enabled !== false,
+    };
+  };
+  const savedFile = (item: unknown): RequestBodyFile | null => {
+    const saved = record(item);
+    return typeof saved.name === 'string' ? {
+      id: typeof saved.id === 'string' ? saved.id : '',
+      name: saved.name,
+      size: typeof saved.size === 'number' ? saved.size : 0,
+      contentType: typeof saved.contentType === 'string' ? saved.contentType : 'application/octet-stream',
+    } : null;
+  };
+  return {
+    ...fallback,
+    mode,
+    mediaType: typeof data.mediaType === 'string' ? data.mediaType : fallback.mediaType,
+    format,
+    value: typeof data.value === 'string' ? data.value : fallback.value,
+    fields: Array.isArray(data.fields) ? arrayOf<unknown>(data.fields).map(field) : fallback.fields,
+    multipartFields: Array.isArray(data.multipartFields)
+      ? arrayOf<unknown>(data.multipartFields).map((item) => {
+        const saved = record(item);
+        return {
+          ...field(saved),
+          kind: saved.kind === 'file' ? 'file' as const : 'text' as const,
+          file: saved.kind === 'file' ? savedFile(saved.file) || undefined : undefined,
+        };
+      })
+      : fallback.multipartFields,
+    file: savedFile(data.file),
+    query: typeof data.query === 'string' ? data.query : fallback.query,
+    variables: typeof data.variables === 'string' ? data.variables : fallback.variables,
+  };
+}
+
 function effectiveBodyMediaType(body: RequestBodyDefinition): string {
   if (body.mode === 'none') return '';
   if (body.mode === 'form-urlencoded') return 'application/x-www-form-urlencoded';
@@ -1470,6 +1531,7 @@ function App() {
     useAccessToken: boolean;
     acceptIncomplete: boolean;
     required: boolean;
+    executionDraft: RequestExecutionDraft;
   } | null>(null);
   const [confirmText, setConfirmText] = useState('');
   const [tokensByEnvironment, setTokensByEnvironment] = useState<Record<string, string>>({});
@@ -1538,6 +1600,7 @@ function App() {
   const requestSendRef = useRef<(() => void) | null>(null);
   const findSelectionRef = useRef({ start: 0, end: 0 });
   const requestPlanningSequence = useRef(0);
+  const requestRestoreSequence = useRef(0);
   const overflowRef = useRef<HTMLDivElement>(null);
   const aiSearchSequence = useRef(0);
   const latestSearch = useRef(search);
@@ -1721,6 +1784,9 @@ function App() {
             maxEntries: typeof savedHistory.maxEntries === 'number' && savedHistory.maxEntries >= 10
               ? savedHistory.maxEntries
               : defaultPreferences.requestHistory.maxEntries,
+            restoreLastExecution: typeof savedHistory.restoreLastExecution === 'boolean'
+              ? savedHistory.restoreLastExecution
+              : defaultPreferences.requestHistory.restoreLastExecution,
           },
           sidebar: {
             favouritesCollapsed: savedSidebar.favouritesCollapsed === true,
@@ -2072,6 +2138,7 @@ function App() {
     requestToken = '',
     useAccessToken = true,
     confirmInsecure = false,
+    executionDraft?: RequestExecutionDraft,
   ) => {
     const requestKey = JSON.stringify([activeSnapshotId, operation.operationId]);
     setBusy(true);
@@ -2090,6 +2157,9 @@ function App() {
         noAuth: !useAccessToken,
         operation,
         confirmInsecure,
+        ...(preferences.requestHistory.restoreLastExecution && executionDraft
+          ? { draft: executionDraft }
+          : {}),
       }));
       responsesByRequest.current.set(requestKey, result);
       if (currentRequestKey.current === requestKey) setResponse(result);
@@ -2112,7 +2182,7 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }, [activeSnapshotId, desktop, notify]);
+  }, [activeSnapshotId, desktop, notify, preferences.requestHistory.restoreLastExecution]);
 
   const sendSelectedRequest = useCallback(async () => {
     if (!selectedOperation) return;
@@ -2171,6 +2241,15 @@ function App() {
         || Object.keys(headers).some((name) => /authorization|cookie|token|key|secret/i.test(name))
         || /token|password|secret|api.?key/i.test(requestBodyText(body));
       const insecure = url.startsWith('http:') && sensitiveRequest;
+      const executionDraft: RequestExecutionDraft = {
+        environmentId,
+        useAccessToken: requestUseAccessToken,
+        acceptIncomplete,
+        values: { ...requestValues },
+        document: requestDocument,
+        headers: requestHeaders,
+        body: requestBody,
+      };
       if (confirmation.required || contractNeedsConfirmation || insecure) {
         setConfirmText('');
         setConfirmationPrompt({
@@ -2185,6 +2264,7 @@ function App() {
           useAccessToken: requestUseAccessToken,
           acceptIncomplete: contractNeedsConfirmation || acceptIncomplete,
           required: confirmation.required,
+          executionDraft,
         });
         return;
       }
@@ -2193,8 +2273,16 @@ function App() {
       return;
     }
     await runOperation(selectedOperation, url, headers, body, environmentId, environmentName, '', acceptIncomplete,
-      effectiveRequestToken, requestUseAccessToken);
-  }, [acceptIncomplete, activeSnapshotId, desktop, environments, notify, preferences.showHeaderParameters, requestBody, requestEnvironmentId, requestHeaders, requestToken, requestUseAccessToken, requestValues, runOperation, selectedOperation]);
+      effectiveRequestToken, requestUseAccessToken, false, {
+        environmentId,
+        useAccessToken: requestUseAccessToken,
+        acceptIncomplete,
+        values: { ...requestValues },
+        document: requestDocument,
+        headers: requestHeaders,
+        body: requestBody,
+      });
+  }, [acceptIncomplete, activeSnapshotId, desktop, environments, notify, preferences.showHeaderParameters, requestBody, requestDocument, requestEnvironmentId, requestHeaders, requestToken, requestUseAccessToken, requestValues, runOperation, selectedOperation]);
 
   useEffect(() => {
     requestSendRef.current = () => { void sendSelectedRequest(); };
@@ -2544,10 +2632,13 @@ function App() {
     }
   };
 
-  const openOperation = (operation: Operation) => {
+  const openOperation = async (operation: Operation, historyId = '', workspaceId = activeSnapshotId) => {
+    const sequence = ++requestRestoreSequence.current;
     setSelectedOperation(operation);
-    setRequestEnvironmentId(activeEnvironmentId);
-    setRequestToken(token);
+    const defaultEnvironmentId = activeEnvironmentId;
+    const fallbackBody = requestBodyFromOperation(operation);
+    setRequestEnvironmentId(defaultEnvironmentId);
+    setRequestToken(tokensByEnvironment[defaultEnvironmentId] || token);
     setRequestUseAccessToken(preferences.useAccessTokenByDefault);
     const document = search.trim();
     setRequestDocument(document);
@@ -2556,10 +2647,64 @@ function App() {
       requestBuilderParameters(operation, preferences.showHeaderParameters).map((parameter) => parameter.name),
     ));
     setRequestHeaders('');
-    setRequestBody(requestBodyFromOperation(operation));
+    setRequestBody(fallbackBody);
     setAcceptIncomplete(preferences.acceptAllIncompleteContracts
       || preferences.acceptedIncompleteServices.includes(operation.serviceId || operation.serviceName));
-    setResponse(responsesByRequest.current.get(JSON.stringify([activeSnapshotId, operation.operationId])) || null);
+    const requestKey = JSON.stringify([workspaceId, operation.operationId]);
+    setResponse(preferences.requestHistory.restoreLastExecution
+      ? responsesByRequest.current.get(requestKey) || null
+      : null);
+    if (!preferences.requestHistory.restoreLastExecution) return;
+    try {
+      let entry: RequestHistoryEntry | null = null;
+      if (historyId) {
+        const result = record(await desktop.getRequestHistory(historyId));
+        entry = Object.keys(record(result.entry)).length
+          ? record(result.entry) as unknown as RequestHistoryEntry
+          : null;
+      } else {
+        const result = record(await desktop.listRequestHistory({
+          workspaceId,
+          operationId: operation.operationId,
+          limit: 1,
+          offset: 0,
+        }));
+        const latest = arrayOf<RequestHistoryEntry>(result.entries)[0];
+        if (latest?.id) {
+          const saved = record(await desktop.getRequestHistory(latest.id));
+          entry = Object.keys(record(saved.entry)).length
+            ? record(saved.entry) as unknown as RequestHistoryEntry
+            : null;
+        }
+      }
+      if (!entry || sequence !== requestRestoreSequence.current) return;
+      const savedDraft = entry.request?.draft;
+      if (savedDraft) {
+        const restoredEnvironmentId = savedDraft.environmentId || defaultEnvironmentId;
+        setRequestEnvironmentId(restoredEnvironmentId);
+        setRequestToken(tokensByEnvironment[restoredEnvironmentId] || '');
+        setRequestUseAccessToken(savedDraft.useAccessToken);
+        setRequestValues(savedDraft.values || {});
+        setRequestDocument(savedDraft.document || '');
+        setRequestHeaders(savedDraft.headers || '');
+        setRequestBody(requestBodyFromHistory(savedDraft.body, fallbackBody));
+        setAcceptIncomplete(savedDraft.acceptIncomplete);
+      } else if (entry.environmentName) {
+        const matchedEnvironment = environments.find((item) => item.name === entry.environmentName);
+        const restoredEnvironmentId = matchedEnvironment?.environmentId || matchedEnvironment?.id || defaultEnvironmentId;
+        setRequestEnvironmentId(restoredEnvironmentId);
+        setRequestToken(tokensByEnvironment[restoredEnvironmentId] || '');
+      }
+      if (entry.response) {
+        const restoredResponse = { ...entry.response, historyId: entry.id, restored: true };
+        responsesByRequest.current.set(requestKey, restoredResponse);
+        if (sequence === requestRestoreSequence.current) setResponse(restoredResponse);
+      }
+    } catch (error) {
+      if (sequence === requestRestoreSequence.current) {
+        notify(`The last request could not be restored: ${errorMessage(error)}`, 'error');
+      }
+    }
   };
 
   const openRecentApi = async (recent: RecentApi) => {
@@ -2580,7 +2725,7 @@ function App() {
           && item.httpMethod === recent.operation.method
           && item.pathTemplate === recent.operation.path);
         if (!operation) throw new Error('This API no longer exists in the snapshot.');
-        openOperation(operation);
+        await openOperation(operation, recent.historyId, String(saved.id || recent.workspaceId));
         return;
       }
       const operation = snapshot?.operations.find((item) =>
@@ -2588,7 +2733,7 @@ function App() {
         && item.httpMethod === recent.operation.method
         && item.pathTemplate === recent.operation.path);
       if (!operation) throw new Error('This API no longer exists in the snapshot.');
-      openOperation(operation);
+      await openOperation(operation, recent.historyId, recent.workspaceId);
     } catch (error) {
       notify(`Could not open recent API: ${errorMessage(error)}`, 'error');
     }
@@ -3871,7 +4016,7 @@ function App() {
                 setConfirmationPrompt(null);
                 void runOperation(prompt.operation, prompt.url, prompt.headers, prompt.body, prompt.environmentId,
                   prompt.environmentName, prompt.required ? confirmText : '', prompt.acceptIncomplete,
-                  prompt.token, prompt.useAccessToken, prompt.insecure);
+                  prompt.token, prompt.useAccessToken, prompt.insecure, prompt.executionDraft);
                 setConfirmText('');
               }}
             >{confirmationPrompt.insecure ? 'Send over HTTP' : 'Review and send'}</Button>
@@ -5356,7 +5501,11 @@ function RequestDialog({
             <div className="request-section-head response-section-title">
               <div>
                 <h3>{selectedHistory ? 'Historical response' : 'Response'}</h3>
-                <p>{selectedHistory ? `${selectedHistory.operation.method} ${selectedHistory.operation.path} · ${new Date(selectedHistory.createdAt).toLocaleString()}` : 'Results are redacted before they are shown.'}</p>
+                <p>{selectedHistory
+                  ? `${selectedHistory.operation.method} ${selectedHistory.operation.path} · ${new Date(selectedHistory.createdAt).toLocaleString()}`
+                  : response?.restored
+                    ? 'Last execution restored with the request details from this API.'
+                    : 'Results are redacted before they are shown.'}</p>
               </div>
               <div className="response-heading-actions">
                 {displayedResult && typeof displayedResult.status === 'number' && <span className={`response-status ${displayedResult.status >= 200 && displayedResult.status < 300 ? 'ok' : 'bad'}`}>{displayedResult.status} {displayedResult.status >= 200 && displayedResult.status < 300 ? 'OK' : 'Error'}</span>}
@@ -6884,6 +7033,19 @@ function Settings({
               <div className="card-title-row"><div><h2>Privacy and data</h2><p>Reqzen is designed to keep you in control of your code and requests.</p></div></div>
               <div className="history-settings-panel">
                 <div className="card-title-row"><div><h3>Request history</h3><p>Known credentials are masked, but other private data may remain. Local history is not encrypted.</p></div></div>
+                <label className="check-row history-restore-setting">
+                  <input
+                    type="checkbox"
+                    checked={preferences.requestHistory.restoreLastExecution}
+                    onChange={(event) => onPreferences({
+                      requestHistory: {
+                        ...preferences.requestHistory,
+                        restoreLastExecution: event.target.checked,
+                      },
+                    })}
+                  />
+                  <span><strong>Remember last execution</strong><small>Restore each API’s last request inputs and response when you return. Sensitive values remain redacted.</small></span>
+                </label>
                 <div className="form-grid history-settings-grid">
                   <Field label="Storage">
                     <select value={preferences.requestHistory.mode} onChange={(event) => onPreferences({

@@ -27,11 +27,35 @@ function sample(id = 'run:1') {
 }
 
 test('sanitizes sensitive request and response values', () => {
-  const entry = requestHistory.sanitizeEntry(sample(), (value) => value.replaceAll('secret-value', '[REDACTED]'));
+  const entry = requestHistory.sanitizeEntry({
+    ...sample(),
+    request: {
+      ...sample().request,
+      draft: {
+        environmentId: 'local',
+        useAccessToken: true,
+        acceptIncomplete: false,
+        values: { id: '123', token: 'secret-value' },
+        document: 'Create with secret-value',
+        headers: 'X-Api-Key: secret-value\nAccept: application/json',
+        body: {
+          mode: 'raw',
+          mediaType: 'application/json',
+          format: 'json',
+          value: '{"password":"secret-value","name":"ordinary"}',
+        },
+      },
+    },
+  }, (value) => value.replaceAll('secret-value', '[REDACTED]'));
   assert.equal(entry.request.url.includes('secret-value'), false);
   assert.equal(entry.request.headers.Authorization, '[REDACTED]');
   assert.equal(entry.request.body.includes('secret-value'), false);
   assert.equal(entry.response.body.includes('secret-value'), false);
+  assert.equal(entry.request.draft.values.id, '123');
+  assert.equal(entry.request.draft.values.token, '[REDACTED]');
+  assert.match(entry.request.draft.headers, /X-Api-Key: \[REDACTED\]/);
+  assert.equal(JSON.parse(entry.request.draft.body.value).password, '[REDACTED]');
+  assert.equal(entry.request.draft.useAccessToken, true);
 });
 
 test('redacts full sensitive JSON values without breaking JSON or changing unrelated responses', () => {
