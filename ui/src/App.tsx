@@ -51,6 +51,42 @@ interface Operation {
   documentationSource?: 'spec' | 'local' | 'openai' | 'claude' | 'template';
 }
 
+type RequestBodyMode = 'none' | 'raw' | 'form-urlencoded' | 'multipart' | 'binary' | 'graphql';
+type RequestBodyFormat = 'json' | 'xml' | 'text' | 'javascript' | 'html' | 'custom';
+
+interface RequestBodyField {
+  key: string;
+  value: string;
+  enabled: boolean;
+}
+
+interface RequestBodyFile {
+  id: string;
+  name: string;
+  size: number;
+  contentType: string;
+}
+
+interface RequestBodyDefinition {
+  mode: RequestBodyMode;
+  mediaType: string;
+  format: RequestBodyFormat;
+  value: string;
+  fields: RequestBodyField[];
+  multipartFields: Array<RequestBodyField & { kind: 'text' | 'file'; file?: RequestBodyFile }>;
+  file: RequestBodyFile | null;
+  query: string;
+  variables: string;
+}
+
+interface RequestBodyContract {
+  required: boolean;
+  mediaTypes: string[];
+  recommendedMediaType: string;
+  schema: unknown;
+  example: unknown;
+}
+
 interface CustomFieldDefinition {
   key: string;
   label: string;
@@ -132,6 +168,7 @@ interface Preferences {
     mode: 'local' | 'session';
     retentionDays: number;
     maxEntries: number;
+    restoreLastExecution: boolean;
   };
   sidebar: {
     favouritesCollapsed: boolean;
@@ -165,6 +202,14 @@ interface RequestHistoryEntry {
     url: string;
     headers: Record<string, string>;
     body: string | null;
+    bodyMetadata?: {
+      mode: string;
+      size: number;
+      boundary?: string;
+      file?: { name: string; size: number; contentType: string };
+      files?: Array<{ name: string; fileName: string; size: number }>;
+    };
+    draft?: RequestExecutionDraft | null;
   };
   response?: {
     status: number | null;
@@ -200,6 +245,16 @@ interface RecentApi {
   outcome: RequestHistoryEntry['outcome'];
   snapshotName: string;
   available: boolean;
+}
+
+interface RequestExecutionDraft {
+  environmentId: string;
+  useAccessToken: boolean;
+  acceptIncomplete: boolean;
+  values: Record<string, string>;
+  document: string;
+  headers: string;
+  body: RequestBodyDefinition;
 }
 
 interface TokenType {
@@ -257,6 +312,7 @@ const defaultPreferences: Preferences = {
     mode: 'local',
     retentionDays: 30,
     maxEntries: 2000,
+    restoreLastExecution: true,
   },
   sidebar: {
     favouritesCollapsed: false,
@@ -593,6 +649,11 @@ function resultError(value: unknown): string | null {
   return null;
 }
 
+function requestResultFailed(value: unknown): boolean {
+  const result = record(value);
+  return resultError(value) !== null || (typeof result.status === 'number' && result.status >= 400);
+}
+
 function operationParameters(operation: Operation): ApiParameter[] {
   if (Array.isArray(operation.parameters)) return operation.parameters;
   const definition = record(operation.definition);
@@ -646,7 +707,7 @@ function routeUrl(operation: Operation, environment: Environment | undefined, va
   return `${base}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-function parseCurlCommand(command: string): { name: string; method: string; url: string; auth: 'none' | 'bearer'; headers: string; body: string } {
+function parseCurlCommand(command: string): { name: string; method: string; url: string; auth: 'none' | 'bearer'; token: string; headers: string; body: RequestBodyDefinition } {
   const normalized = command
     .replace(/\\\r?\n/g, ' ')
     .replace(/^\s*curl(?:\.exe)?\s+/i, '')
@@ -665,13 +726,59 @@ function parseCurlCommand(command: string): { name: string; method: string; url:
     if (header) headers.push(header);
   }
 
-  const dataMatch = normalized.match(/(?:-d|--data|--data-raw|--data-binary)\s+(["'])([\s\S]*?)\1/i);
-  const body = dataMatch?.[2] || '';
-  if (!method) method = body ? 'POST' : 'GET';
+  const optionValues = (pattern: RegExp) => {
+    const values: string[] = [];
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(normalized)) !== null) values.push(match[2]);
+    return values;
+  };
+  const dataValues = optionValues(/(?:-d|--data|--data-raw|--data-ascii)\s+(["'])([\s\S]*?)\1/gi);
+  const jsonValues = optionValues(/--json\s+(["'])([\s\S]*?)\1/gi);
+  const encodedValues = optionValues(/--data-urlencode\s+(["'])([\s\S]*?)\1/gi);
+  const binaryMatch = normalized.match(/--data-binary\s+(["'])([\s\S]*?)\1/i);
+  const formValues = optionValues(/(?:-F|--form)\s+(["'])([\s\S]*?)\1/gi);
+  const contentType = headers.find((header) => /^Content-Type:/i.test(header))?.split(':').slice(1).join(':').trim() || '';
+  let body = emptyRequestBody();
+  if (formValues.length) {
+    body = {
+      ...emptyRequestBody('multipart', 'multipart/form-data'),
+      multipartFields: formValues.map((item) => {
+        const separator = item.indexOf('=');
+        const key = separator >= 0 ? item.slice(0, separator) : item;
+        const value = separator >= 0 ? item.slice(separator + 1) : '';
+        return {
+          kind: value.startsWith('@') ? 'file' as const : 'text' as const,
+          key,
+          value: value.startsWith('@') ? '' : value,
+          enabled: true,
+        };
+      }),
+    };
+  } else if (binaryMatch?.[2]?.startsWith('@')) {
+    body = emptyRequestBody('binary', contentType || 'application/octet-stream');
+  } else if (encodedValues.length || (dataValues.length && mediaTypeBase(contentType) === 'application/x-www-form-urlencoded')) {
+    body = {
+      ...emptyRequestBody('form-urlencoded', 'application/x-www-form-urlencoded'),
+      fields: [...encodedValues, ...dataValues].flatMap((item) => item.split('&')).map((item) => {
+        const separator = item.indexOf('=');
+        return { key: separator >= 0 ? item.slice(0, separator) : item, value: separator >= 0 ? item.slice(separator + 1) : '', enabled: true };
+      }),
+    };
+  } else {
+    const value = jsonValues.join('') || dataValues.join('&') || binaryMatch?.[2] || '';
+    if (value || contentType || jsonValues.length) {
+      body = { ...emptyRequestBody('raw', contentType || (jsonValues.length ? 'application/json' : 'text/plain; charset=utf-8')), value };
+    }
+  }
+  if (!method) method = body.mode === 'none' ? 'GET' : 'POST';
 
   let auth: 'none' | 'bearer' = 'none';
   const authorization = headers.find((header) => /^Authorization:/i.test(header));
-  if (authorization?.match(/Bearer\s+(.+)/i)) auth = 'bearer';
+  const bearer = authorization?.match(/Bearer\s+(.+)/i)?.[1]?.trim() || '';
+  if (bearer) auth = 'bearer';
+  const requestHeaders = auth === 'bearer'
+    ? headers.filter((header) => !/^Authorization:/i.test(header))
+    : headers;
 
   let name = 'Imported curl request';
   try {
@@ -682,7 +789,250 @@ function parseCurlCommand(command: string): { name: string; method: string; url:
   } catch {
     name = `${method} request`;
   }
-  return { name, method: methods.includes(method) ? method : 'GET', url, auth, headers: headers.join('\n'), body };
+  return {
+    name,
+    method: methods.includes(method) ? method : 'GET',
+    url,
+    auth,
+    token: bearer,
+    headers: requestHeaders.join('\n'),
+    body,
+  };
+}
+
+function bodyMediaTypesForOperation(operation?: Operation | Record<string, unknown> | null): RequestBodyContract {
+  const operationDetail = operation
+    && 'definition' in operation
+    && record(operation.definition)
+    ? record(record(operation.definition).operation)
+    : record(operation);
+  const requestBody = record(operationDetail.requestBody);
+  const content = record(requestBody.content);
+  const mediaTypes = Object.keys(content);
+  const entries = mediaTypes.map((mediaType) => ({ mediaType, value: record(content[mediaType]) }));
+  const preferred = entries.find(({ mediaType }) => mediaType === 'application/json')
+    || entries.find(({ mediaType }) => mediaType.endsWith('+json'))
+    || entries[0];
+  return {
+    required: requestBody.required === true,
+    mediaTypes,
+    recommendedMediaType: preferred?.mediaType || '',
+    schema: preferred?.value.schema,
+    example: preferred?.value.example,
+  };
+}
+
+function formatForMediaType(mediaType: string): RequestBodyFormat {
+  const value = mediaType.toLowerCase();
+  if (value.includes('json')) return 'json';
+  if (value.includes('xml')) return 'xml';
+  if (value.includes('javascript')) return 'javascript';
+  if (value.includes('html')) return 'html';
+  if (value.startsWith('text/')) return 'text';
+  return 'custom';
+}
+
+function mediaTypeForFormat(format: RequestBodyFormat, current = ''): string {
+  if (format === 'json') return current.includes('json') ? current : 'application/json';
+  if (format === 'xml') return current.includes('xml') ? current : 'application/xml';
+  if (format === 'javascript') return 'application/javascript';
+  if (format === 'html') return 'text/html; charset=utf-8';
+  if (format === 'text') return 'text/plain; charset=utf-8';
+  return current;
+}
+
+function emptyRequestBody(mode: RequestBodyMode = 'none', mediaType = ''): RequestBodyDefinition {
+  return {
+    mode,
+    mediaType,
+    format: formatForMediaType(mediaType),
+    value: '',
+    fields: [],
+    multipartFields: [],
+    file: null,
+    query: '',
+    variables: '{}',
+  };
+}
+
+function legacyRequestBody(value: unknown, explicitMediaType = ''): RequestBodyDefinition {
+  if (value && typeof value === 'object' && 'mode' in value) {
+    const raw = record(value);
+    const mode = ['none', 'raw', 'form-urlencoded', 'multipart', 'binary', 'graphql'].includes(String(raw.mode))
+      ? String(raw.mode) as RequestBodyMode : 'raw';
+    return {
+      mode,
+      mediaType: typeof raw.mediaType === 'string' ? raw.mediaType : explicitMediaType,
+      format: ['json', 'xml', 'text', 'javascript', 'html', 'custom'].includes(String(raw.format))
+        ? String(raw.format) as RequestBodyFormat : formatForMediaType(String(raw.mediaType || explicitMediaType)),
+      value: typeof raw.value === 'string' ? raw.value : typeof raw.body === 'string' ? raw.body : '',
+      fields: arrayOf<RequestBodyField>(raw.fields),
+      multipartFields: arrayOf<RequestBodyField & { kind: 'text' | 'file'; file?: RequestBodyFile }>(raw.multipartFields),
+      file: record(raw.file) && typeof raw.file === 'object' ? raw.file as unknown as RequestBodyFile : null,
+      query: typeof raw.query === 'string' ? raw.query : '',
+      variables: typeof raw.variables === 'string' ? raw.variables : '{}',
+    };
+  }
+  const text = typeof value === 'string' ? value : '';
+  const inferred = text.trim() ? (() => {
+    try { JSON.parse(text); return 'application/json'; } catch { return explicitMediaType || 'text/plain; charset=utf-8'; }
+  })() : explicitMediaType;
+  return { ...emptyRequestBody(text ? 'raw' : 'none', inferred), value: text };
+}
+
+function resolveRequestBodyVariables(body: RequestBodyDefinition, resolve: (value: string) => string): RequestBodyDefinition {
+  return {
+    ...body,
+    mediaType: resolve(body.mediaType),
+    value: resolve(body.value),
+    fields: body.fields.map((field) => ({ ...field, key: resolve(field.key), value: resolve(field.value) })),
+    multipartFields: body.multipartFields.map((field) => ({
+      ...field,
+      key: resolve(field.key),
+      value: resolve(field.value),
+    })),
+    query: resolve(body.query),
+    variables: resolve(body.variables),
+  };
+}
+
+function customRequestContentType(headers: unknown): string {
+  if (typeof headers === 'string') {
+    const line = headers.split(/\r?\n/).find((value) => /^\s*content-type\s*:/i.test(value));
+    return line ? line.slice(line.indexOf(':') + 1).trim() : '';
+  }
+  const values = arrayOf<Record<string, unknown>>(headers)
+    .filter((header) => header.enabled !== false && String(header.key || '').toLowerCase() === 'content-type')
+    .map((header) => String(header.value || '').trim());
+  return values[values.length - 1] || '';
+}
+
+function requestBodyFromOperation(operation: Operation): RequestBodyDefinition {
+  const methodSupportsBody = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(operation.httpMethod);
+  if (!methodSupportsBody) return emptyRequestBody();
+  const contract = bodyMediaTypesForOperation(operation);
+  const mediaType = contract.recommendedMediaType || 'application/json';
+  if (mediaType === 'application/x-www-form-urlencoded') return emptyRequestBody('form-urlencoded', mediaType);
+  if (mediaType === 'multipart/form-data' || mediaType.startsWith('multipart/')) return emptyRequestBody('multipart', mediaType);
+  if (mediaType === 'application/octet-stream') return emptyRequestBody('binary', mediaType);
+  const body = emptyRequestBody('raw', mediaType);
+  const example = contract.example;
+  if (example !== undefined) body.value = typeof example === 'string' ? example : JSON.stringify(example, null, 2);
+  else if (body.format === 'json') body.value = JSON.stringify(schemaExample(contract.schema), null, 2);
+  return body;
+}
+
+function requestBodyFromHistory(value: unknown, fallback: RequestBodyDefinition): RequestBodyDefinition {
+  const data = record(value);
+  const mode = ['none', 'raw', 'form-urlencoded', 'multipart', 'binary', 'graphql'].includes(String(data.mode))
+    ? data.mode as RequestBodyMode
+    : fallback.mode;
+  const format = ['json', 'xml', 'text', 'javascript', 'html', 'custom'].includes(String(data.format))
+    ? data.format as RequestBodyFormat
+    : fallback.format;
+  const field = (item: unknown): RequestBodyField => {
+    const saved = record(item);
+    return {
+      key: typeof saved.key === 'string' ? saved.key : typeof saved.name === 'string' ? saved.name : '',
+      value: typeof saved.value === 'string' ? saved.value : '',
+      enabled: saved.enabled !== false,
+    };
+  };
+  const savedFile = (item: unknown): RequestBodyFile | null => {
+    const saved = record(item);
+    return typeof saved.name === 'string' ? {
+      id: typeof saved.id === 'string' ? saved.id : '',
+      name: saved.name,
+      size: typeof saved.size === 'number' ? saved.size : 0,
+      contentType: typeof saved.contentType === 'string' ? saved.contentType : 'application/octet-stream',
+    } : null;
+  };
+  return {
+    ...fallback,
+    mode,
+    mediaType: typeof data.mediaType === 'string' ? data.mediaType : fallback.mediaType,
+    format,
+    value: typeof data.value === 'string' ? data.value : fallback.value,
+    fields: Array.isArray(data.fields) ? arrayOf<unknown>(data.fields).map(field) : fallback.fields,
+    multipartFields: Array.isArray(data.multipartFields)
+      ? arrayOf<unknown>(data.multipartFields).map((item) => {
+        const saved = record(item);
+        return {
+          ...field(saved),
+          kind: saved.kind === 'file' ? 'file' as const : 'text' as const,
+          file: saved.kind === 'file' ? savedFile(saved.file) || undefined : undefined,
+        };
+      })
+      : fallback.multipartFields,
+    file: savedFile(data.file),
+    query: typeof data.query === 'string' ? data.query : fallback.query,
+    variables: typeof data.variables === 'string' ? data.variables : fallback.variables,
+  };
+}
+
+function effectiveBodyMediaType(body: RequestBodyDefinition): string {
+  if (body.mode === 'none') return '';
+  if (body.mode === 'form-urlencoded') return 'application/x-www-form-urlencoded';
+  if (body.mode === 'multipart') return 'multipart/form-data';
+  if (body.mode === 'graphql') return 'application/json';
+  if (body.mode === 'binary') return body.mediaType || 'application/octet-stream';
+  if (body.mediaType) return body.mediaType || mediaTypeForFormat(body.format, body.mediaType);
+  if (body.mode === 'raw' && body.value.trim()) {
+    try { JSON.parse(body.value); return 'application/json'; } catch {
+      const value = body.value.trim();
+      if (value.startsWith('<') && value.endsWith('>')) return 'application/xml';
+    }
+  }
+  return mediaTypeForFormat(body.format, body.mediaType) || 'text/plain; charset=utf-8';
+}
+
+function mediaTypeBase(value: string): string {
+  return value.split(';', 1)[0].trim().toLowerCase();
+}
+
+function requestBodyText(body: RequestBodyDefinition): string {
+  if (body.mode === 'raw') return body.value;
+  if (body.mode === 'form-urlencoded') return body.fields.filter((field) => field.enabled && field.key)
+    .map((field) => `${field.key}=${field.value}`).join('&');
+  if (body.mode === 'graphql') return graphqlBodyValue(body);
+  return '';
+}
+
+function graphqlBodyValue(body: RequestBodyDefinition): string {
+  let variables: unknown = {};
+  try { variables = JSON.parse(body.variables || '{}'); } catch { variables = {}; }
+  return JSON.stringify({ query: body.query, variables });
+}
+
+function schemaExample(schemaValue: unknown): unknown {
+  const schema = record(schemaValue);
+  const type = typeof schema.type === 'string' ? schema.type : schema.properties ? 'object' : undefined;
+  if (schema.example !== undefined) return schema.example;
+  if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum[0];
+  if (schema.default !== undefined) return schema.default;
+  if (type === 'array') return [schemaExample(schema.items)];
+  if (type === 'object') {
+    return Object.fromEntries(Object.entries(record(schema.properties)).map(([name, child]) => [name, schemaExample(child)]));
+  }
+  if (type === 'integer' || type === 'number') return 0;
+  if (type === 'boolean') return false;
+  return schema.format === 'date-time' ? new Date().toISOString() : schema.format === 'date' ? new Date().toISOString().slice(0, 10) : '';
+}
+
+function parseCustomRequestHeaders(value: string): Array<{ key: string; value: string; enabled: boolean }> {
+  return value.split(/\r?\n/).flatMap((line) => {
+    const separator = line.indexOf(':');
+    if (separator <= 0) return [];
+    const key = line.slice(0, separator).trim();
+    return key ? [{ key, value: line.slice(separator + 1).trim(), enabled: true }] : [];
+  });
+}
+
+function customRequestHeaderText(headers: unknown): string {
+  return arrayOf<Record<string, unknown>>(headers)
+    .filter((header) => header.enabled !== false && typeof header.key === 'string')
+    .map((header) => `${header.key}: ${String(header.value || '')}`)
+    .join('\n');
 }
 
 function Button({
@@ -1173,7 +1523,7 @@ function App() {
     operation: Operation;
     url: string;
     headers: Record<string, string>;
-    body: string | null;
+    body: RequestBodyDefinition;
     environmentId: string;
     environmentName: string;
     insecure: boolean;
@@ -1181,6 +1531,7 @@ function App() {
     useAccessToken: boolean;
     acceptIncomplete: boolean;
     required: boolean;
+    executionDraft: RequestExecutionDraft;
   } | null>(null);
   const [confirmText, setConfirmText] = useState('');
   const [tokensByEnvironment, setTokensByEnvironment] = useState<Record<string, string>>({});
@@ -1198,7 +1549,7 @@ function App() {
   const [requestValues, setRequestValues] = useState<Record<string, string>>({});
   const [requestPlanningBusy, setRequestPlanningBusy] = useState(false);
   const [requestHeaders, setRequestHeaders] = useState('');
-  const [requestBody, setRequestBody] = useState('');
+  const [requestBody, setRequestBody] = useState<RequestBodyDefinition>(emptyRequestBody());
   const [acceptIncomplete, setAcceptIncomplete] = useState(false);
   const [collectionEditor, setCollectionEditor] = useState<string | null>(null);
   const [customRequestEditor, setCustomRequestEditor] = useState(false);
@@ -1210,9 +1561,18 @@ function App() {
     method: 'GET',
     url: '',
     auth: 'none',
-    body: '',
+    body: emptyRequestBody(),
   });
-  const [customRequestHeaders, setCustomRequestHeaders] = useState<Array<{ key: string; value: string; enabled: boolean }>>([]);
+  const [customRequestHeaders, setCustomRequestHeaders] = useState('');
+  const [customRequestEnvironmentId, setCustomRequestEnvironmentId] = useState('');
+  const [customRequestToken, setCustomRequestToken] = useState('');
+  const [customRequestTokenTypeId, setCustomRequestTokenTypeId] = useState('');
+  const [customRequestTokenBusy, setCustomRequestTokenBusy] = useState(false);
+  const [customRequestTokenStatus, setCustomRequestTokenStatus] = useState('');
+  const [customRequestTestBusy, setCustomRequestTestBusy] = useState(false);
+  const [customRequestTestResult, setCustomRequestTestResult] = useState<Record<string, unknown> | null>(null);
+  const [customRequestConfirmation, setCustomRequestConfirmation] = useState('');
+  const [customRequestConfirmationRequired, setCustomRequestConfirmationRequired] = useState(false);
   const [localProjectSelection, setLocalProjectSelection] = useState<string[]>([]);
   const [docsSettings, setDocsSettings] = useState<Record<string, unknown>>({});
   const [tokenTypes, setTokenTypes] = useState<TokenType[]>([]);
@@ -1240,6 +1600,7 @@ function App() {
   const requestSendRef = useRef<(() => void) | null>(null);
   const findSelectionRef = useRef({ start: 0, end: 0 });
   const requestPlanningSequence = useRef(0);
+  const requestRestoreSequence = useRef(0);
   const overflowRef = useRef<HTMLDivElement>(null);
   const aiSearchSequence = useRef(0);
   const latestSearch = useRef(search);
@@ -1423,6 +1784,9 @@ function App() {
             maxEntries: typeof savedHistory.maxEntries === 'number' && savedHistory.maxEntries >= 10
               ? savedHistory.maxEntries
               : defaultPreferences.requestHistory.maxEntries,
+            restoreLastExecution: typeof savedHistory.restoreLastExecution === 'boolean'
+              ? savedHistory.restoreLastExecution
+              : defaultPreferences.requestHistory.restoreLastExecution,
           },
           sidebar: {
             favouritesCollapsed: savedSidebar.favouritesCollapsed === true,
@@ -1614,8 +1978,15 @@ function App() {
     if (customRequestEditor && !customRequestId) {
       setCustomRequestMode('form');
       setCurlCommand('');
-      setCustomRequestDraft({ name: '', method: 'GET', url: '', auth: 'none', body: '' });
-      setCustomRequestHeaders([]);
+      setCustomRequestDraft({ name: '', method: 'GET', url: '', auth: 'none', body: emptyRequestBody() });
+      setCustomRequestHeaders('');
+      setCustomRequestEnvironmentId(activeEnvironmentId);
+      setCustomRequestToken(tokensByEnvironment[activeEnvironmentId] || '');
+      setCustomRequestTokenTypeId('');
+      setCustomRequestTokenStatus('');
+      setCustomRequestTestResult(null);
+      setCustomRequestConfirmation('');
+      setCustomRequestConfirmationRequired(false);
     }
   }, [customRequestEditor, customRequestId]);
 
@@ -1759,7 +2130,7 @@ function App() {
     operation: Operation,
     url: string,
     headers: Record<string, string>,
-    body: string | null,
+    body: RequestBodyDefinition,
     environmentId: string,
     environmentName: string,
     confirmedName = '',
@@ -1767,6 +2138,7 @@ function App() {
     requestToken = '',
     useAccessToken = true,
     confirmInsecure = false,
+    executionDraft?: RequestExecutionDraft,
   ) => {
     const requestKey = JSON.stringify([activeSnapshotId, operation.operationId]);
     setBusy(true);
@@ -1785,6 +2157,9 @@ function App() {
         noAuth: !useAccessToken,
         operation,
         confirmInsecure,
+        ...(preferences.requestHistory.restoreLastExecution && executionDraft
+          ? { draft: executionDraft }
+          : {}),
       }));
       responsesByRequest.current.set(requestKey, result);
       if (currentRequestKey.current === requestKey) setResponse(result);
@@ -1807,7 +2182,7 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }, [activeSnapshotId, desktop, notify]);
+  }, [activeSnapshotId, desktop, notify, preferences.requestHistory.restoreLastExecution]);
 
   const sendSelectedRequest = useCallback(async () => {
     if (!selectedOperation) return;
@@ -1828,7 +2203,7 @@ function App() {
     }
     let url = '';
     const headers: Record<string, string> = {};
-    let body: string | null = null;
+    let body: RequestBodyDefinition = emptyRequestBody();
     try {
       const [variableResult, mappingResult] = await Promise.all([desktop.listVariables(), desktop.listResponseMappings()]);
       const saved = arrayOf<Variable>(record(variableResult).variables);
@@ -1854,9 +2229,7 @@ function App() {
         const separator = line.indexOf(':');
         if (separator > 0) headers[line.slice(0, separator).trim()] = resolve(line.slice(separator + 1).trim());
       }
-      body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(selectedOperation.httpMethod)
-        ? resolve(requestBody, true) || null
-        : null;
+      body = resolveRequestBodyVariables(requestBody, (text) => resolve(text, requestBody.format === 'json'));
     } catch (error) {
       notify(`Could not prepare request variables: ${errorMessage(error)}`, 'error');
       return;
@@ -1866,8 +2239,17 @@ function App() {
       const contractNeedsConfirmation = selectedOperation.schemaComplete === false && !acceptIncomplete;
       const sensitiveRequest = (!requestUseAccessToken ? false : !!effectiveRequestToken)
         || Object.keys(headers).some((name) => /authorization|cookie|token|key|secret/i.test(name))
-        || /token|password|secret|api.?key/i.test(body || '');
+        || /token|password|secret|api.?key/i.test(requestBodyText(body));
       const insecure = url.startsWith('http:') && sensitiveRequest;
+      const executionDraft: RequestExecutionDraft = {
+        environmentId,
+        useAccessToken: requestUseAccessToken,
+        acceptIncomplete,
+        values: { ...requestValues },
+        document: requestDocument,
+        headers: requestHeaders,
+        body: requestBody,
+      };
       if (confirmation.required || contractNeedsConfirmation || insecure) {
         setConfirmText('');
         setConfirmationPrompt({
@@ -1882,6 +2264,7 @@ function App() {
           useAccessToken: requestUseAccessToken,
           acceptIncomplete: contractNeedsConfirmation || acceptIncomplete,
           required: confirmation.required,
+          executionDraft,
         });
         return;
       }
@@ -1890,8 +2273,16 @@ function App() {
       return;
     }
     await runOperation(selectedOperation, url, headers, body, environmentId, environmentName, '', acceptIncomplete,
-      effectiveRequestToken, requestUseAccessToken);
-  }, [acceptIncomplete, activeSnapshotId, desktop, environments, notify, preferences.showHeaderParameters, requestBody, requestEnvironmentId, requestHeaders, requestToken, requestUseAccessToken, requestValues, runOperation, selectedOperation]);
+      effectiveRequestToken, requestUseAccessToken, false, {
+        environmentId,
+        useAccessToken: requestUseAccessToken,
+        acceptIncomplete,
+        values: { ...requestValues },
+        document: requestDocument,
+        headers: requestHeaders,
+        body: requestBody,
+      });
+  }, [acceptIncomplete, activeSnapshotId, desktop, environments, notify, preferences.showHeaderParameters, requestBody, requestDocument, requestEnvironmentId, requestHeaders, requestToken, requestUseAccessToken, requestValues, runOperation, selectedOperation]);
 
   useEffect(() => {
     requestSendRef.current = () => { void sendSelectedRequest(); };
@@ -2241,10 +2632,13 @@ function App() {
     }
   };
 
-  const openOperation = (operation: Operation) => {
+  const openOperation = async (operation: Operation, historyId = '', workspaceId = activeSnapshotId) => {
+    const sequence = ++requestRestoreSequence.current;
     setSelectedOperation(operation);
-    setRequestEnvironmentId(activeEnvironmentId);
-    setRequestToken(token);
+    const defaultEnvironmentId = activeEnvironmentId;
+    const fallbackBody = requestBodyFromOperation(operation);
+    setRequestEnvironmentId(defaultEnvironmentId);
+    setRequestToken(tokensByEnvironment[defaultEnvironmentId] || token);
     setRequestUseAccessToken(preferences.useAccessTokenByDefault);
     const document = search.trim();
     setRequestDocument(document);
@@ -2253,10 +2647,64 @@ function App() {
       requestBuilderParameters(operation, preferences.showHeaderParameters).map((parameter) => parameter.name),
     ));
     setRequestHeaders('');
-    setRequestBody('');
+    setRequestBody(fallbackBody);
     setAcceptIncomplete(preferences.acceptAllIncompleteContracts
       || preferences.acceptedIncompleteServices.includes(operation.serviceId || operation.serviceName));
-    setResponse(responsesByRequest.current.get(JSON.stringify([activeSnapshotId, operation.operationId])) || null);
+    const requestKey = JSON.stringify([workspaceId, operation.operationId]);
+    setResponse(preferences.requestHistory.restoreLastExecution
+      ? responsesByRequest.current.get(requestKey) || null
+      : null);
+    if (!preferences.requestHistory.restoreLastExecution) return;
+    try {
+      let entry: RequestHistoryEntry | null = null;
+      if (historyId) {
+        const result = record(await desktop.getRequestHistory(historyId));
+        entry = Object.keys(record(result.entry)).length
+          ? record(result.entry) as unknown as RequestHistoryEntry
+          : null;
+      } else {
+        const result = record(await desktop.listRequestHistory({
+          workspaceId,
+          operationId: operation.operationId,
+          limit: 1,
+          offset: 0,
+        }));
+        const latest = arrayOf<RequestHistoryEntry>(result.entries)[0];
+        if (latest?.id) {
+          const saved = record(await desktop.getRequestHistory(latest.id));
+          entry = Object.keys(record(saved.entry)).length
+            ? record(saved.entry) as unknown as RequestHistoryEntry
+            : null;
+        }
+      }
+      if (!entry || sequence !== requestRestoreSequence.current) return;
+      const savedDraft = entry.request?.draft;
+      if (savedDraft) {
+        const restoredEnvironmentId = savedDraft.environmentId || defaultEnvironmentId;
+        setRequestEnvironmentId(restoredEnvironmentId);
+        setRequestToken(tokensByEnvironment[restoredEnvironmentId] || '');
+        setRequestUseAccessToken(savedDraft.useAccessToken);
+        setRequestValues(savedDraft.values || {});
+        setRequestDocument(savedDraft.document || '');
+        setRequestHeaders(savedDraft.headers || '');
+        setRequestBody(requestBodyFromHistory(savedDraft.body, fallbackBody));
+        setAcceptIncomplete(savedDraft.acceptIncomplete);
+      } else if (entry.environmentName) {
+        const matchedEnvironment = environments.find((item) => item.name === entry.environmentName);
+        const restoredEnvironmentId = matchedEnvironment?.environmentId || matchedEnvironment?.id || defaultEnvironmentId;
+        setRequestEnvironmentId(restoredEnvironmentId);
+        setRequestToken(tokensByEnvironment[restoredEnvironmentId] || '');
+      }
+      if (entry.response) {
+        const restoredResponse = { ...entry.response, historyId: entry.id, restored: true };
+        responsesByRequest.current.set(requestKey, restoredResponse);
+        if (sequence === requestRestoreSequence.current) setResponse(restoredResponse);
+      }
+    } catch (error) {
+      if (sequence === requestRestoreSequence.current) {
+        notify(`The last request could not be restored: ${errorMessage(error)}`, 'error');
+      }
+    }
   };
 
   const openRecentApi = async (recent: RecentApi) => {
@@ -2277,7 +2725,7 @@ function App() {
           && item.httpMethod === recent.operation.method
           && item.pathTemplate === recent.operation.path);
         if (!operation) throw new Error('This API no longer exists in the snapshot.');
-        openOperation(operation);
+        await openOperation(operation, recent.historyId, String(saved.id || recent.workspaceId));
         return;
       }
       const operation = snapshot?.operations.find((item) =>
@@ -2285,7 +2733,7 @@ function App() {
         && item.httpMethod === recent.operation.method
         && item.pathTemplate === recent.operation.path);
       if (!operation) throw new Error('This API no longer exists in the snapshot.');
-      openOperation(operation);
+      await openOperation(operation, recent.historyId, recent.workspaceId);
     } catch (error) {
       notify(`Could not open recent API: ${errorMessage(error)}`, 'error');
     }
@@ -2346,7 +2794,11 @@ function App() {
         ...localValues,
         ...Object.fromEntries(Object.entries(plannedValues).filter((entry) => typeof entry[1] === 'string')) as Record<string, string>,
       }));
-      if (typeof planned.body === 'string') setRequestBody(planned.body);
+      if (typeof planned.body === 'string') {
+        setRequestBody((current) => current.mode === 'none'
+          ? { ...requestBodyFromOperation(selectedOperation), value: planned.body as string }
+          : { ...current, value: planned.body as string });
+      }
       notify('Request suggestions applied. Review every value before sending.', 'success');
     } catch (error) {
       if (sequence !== requestPlanningSequence.current) return;
@@ -2732,14 +3184,16 @@ function App() {
   const saveCustomRequest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const auth = String(form.get('auth') || 'none');
     const request = {
       name: String(form.get('name') || ''),
       method: String(form.get('method') || 'GET'),
       url: String(form.get('url') || ''),
-      auth: String(form.get('auth') || 'none'),
+      auth,
       query: [],
-      headers: customRequestHeaders,
-      body: String(form.get('body') || ''),
+      headers: parseCustomRequestHeaders(customRequestHeaders).filter((header) =>
+        auth !== 'bearer' || header.key.toLowerCase() !== 'authorization'),
+      body: customRequestDraft.body,
     };
     try {
       const result = record(await desktop.saveCustomRequest({ id: customRequestId, request }));
@@ -2761,11 +3215,144 @@ function App() {
       method: String(item.method || 'GET'),
       url: String(item.url || ''),
       auth: String(item.auth || 'none'),
-      body: String(item.body || ''),
+      body: legacyRequestBody(item.body, customRequestContentType(item.headers)),
     });
-    setCustomRequestHeaders(arrayOf<{ key: string; value: string; enabled: boolean }>(item.headers));
+    setCustomRequestHeaders(customRequestHeaderText(item.headers));
+    const environmentId = activeEnvironmentId || String(environments[0]?.environmentId || environments[0]?.id || '');
+    setCustomRequestEnvironmentId(environmentId);
+    setCustomRequestToken(tokensByEnvironment[environmentId] || '');
+    setCustomRequestTokenTypeId('');
+    setCustomRequestTokenStatus('');
+    setCustomRequestTestResult(null);
+    setCustomRequestConfirmation('');
+    setCustomRequestConfirmationRequired(false);
     setCustomRequestMode('form');
     setCustomRequestEditor(true);
+  };
+
+  const generateCustomRequestToken = async () => {
+    const tokenType = tokenTypes.find((item) => item.id === customRequestTokenTypeId);
+    const environment = environments.find((item) =>
+      (item.environmentId || item.id) === customRequestEnvironmentId);
+    if (!tokenType || !environment) {
+      setCustomRequestTokenStatus('Choose an environment and token type first.');
+      return;
+    }
+    setCustomRequestTokenBusy(true);
+    setCustomRequestTokenStatus('');
+    try {
+      const result = record(await desktop.fetchToken({
+        tokenTypeId: tokenType.id,
+        environmentId: environment.environmentId || environment.id,
+        url: tokenType.url,
+        method: tokenType.method || 'POST',
+        headers: tokenType.headers,
+        contentType: tokenType.contentType,
+        body: tokenType.body,
+        tokenField: tokenType.tokenField,
+        auth: tokenType.auth,
+        basic: tokenType.basic,
+        bearer: customRequestToken,
+        confirmWrite: true,
+        confirmInsecure: tokenType.url?.startsWith('http:')
+          && ['bearer', 'basic'].includes(tokenType.auth || 'none')
+          && window.confirm('This token request sends authentication over unencrypted HTTP. Continue only if you trust this exact address.'),
+        acceptIncomplete: false,
+      }));
+      if (result.ok !== true) {
+        setCustomRequestTokenStatus(arrayOf<string>(result.problems)[0] || 'The token could not be generated.');
+      } else if (typeof result.token === 'string') {
+        setCustomRequestToken(result.token);
+        setCustomRequestTokenStatus(`Token generated successfully · ${String(result.tokenLength || result.token.length)} characters`);
+      }
+    } catch (error) {
+      setCustomRequestTokenStatus(errorMessage(error));
+    } finally {
+      setCustomRequestTokenBusy(false);
+    }
+  };
+
+  const testCustomRequest = async (form: HTMLFormElement) => {
+    if (!form.reportValidity()) return;
+    const data = new FormData(form);
+    const method = String(data.get('method') || 'GET').toUpperCase();
+    const rawUrl = String(data.get('url') || '').trim();
+    const auth = String(data.get('auth') || 'none');
+    const environment = environments.find((item) =>
+      (item.environmentId || item.id) === customRequestEnvironmentId);
+    if (!environment) {
+      setCustomRequestTestResult({ ok: false, problems: ['Choose an enabled environment.'] });
+      return;
+    }
+    if (auth === 'bearer' && !customRequestToken.trim()) {
+      setCustomRequestTestResult({ ok: false, problems: ['Paste or generate an access token before testing.'] });
+      return;
+    }
+    let url = rawUrl;
+    try {
+      url = new URL(rawUrl, `${environment.baseUrl.replace(/\/+$/, '')}/`).toString();
+    } catch {
+      setCustomRequestTestResult({ ok: false, problems: ['The request address is not valid.'] });
+      return;
+    }
+    const headers: Record<string, string> = {};
+    for (const header of parseCustomRequestHeaders(customRequestHeaders)) {
+      if (auth === 'bearer' && header.key.toLowerCase() === 'authorization') continue;
+      headers[header.key] = header.value;
+    }
+    const environmentName = environment.name;
+    const environmentId = environment.environmentId || environment.id || '';
+    setCustomRequestTestBusy(true);
+    try {
+      const confirmation = await desktop.confirmationRequired({ environmentName, method });
+      const needsConfirmation = confirmation.required === true;
+      setCustomRequestConfirmationRequired(needsConfirmation);
+      if (needsConfirmation && customRequestConfirmation !== environmentName) {
+        setCustomRequestTestResult({ ok: false, problems: [`Type "${environmentName}" to confirm this test request.`] });
+        return;
+      }
+      const requestBody = customRequestDraft.body;
+      const sensitive = auth === 'bearer'
+        || Object.keys(headers).some((name) => /authorization|cookie|token|key|secret/i.test(name))
+        || /token|password|secret|api.?key/i.test(requestBodyText(requestBody));
+      const insecure = url.startsWith('http:') && sensitive
+        && !window.confirm('This request sends credentials over unencrypted HTTP. Continue only if you trust this exact environment.');
+      if (insecure) return;
+      const result = record(await desktop.runRequest({
+        method,
+        url,
+        headers,
+        body: ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) ? requestBody : emptyRequestBody(),
+        environmentId,
+        environmentName,
+        confirmEnvironment: needsConfirmation ? customRequestConfirmation : '',
+        confirmWrite: false,
+        acceptIncomplete: false,
+        token: auth === 'bearer' ? customRequestToken.trim() : '',
+        noAuth: auth !== 'bearer',
+        operation: {
+          operationId: customRequestId || `custom:${Date.now()}`,
+          serviceId: 'custom-requests',
+          serviceName: 'Saved requests',
+          contractVersion: '',
+          httpMethod: method,
+          pathTemplate: new URL(url).pathname,
+          summary: String(data.get('name') || 'Custom request'),
+          schemaComplete: true,
+        },
+        confirmInsecure: true,
+      }));
+      setCustomRequestTestResult(result);
+      const problem = resultError(result);
+      const status = typeof result.status === 'number' ? `HTTP ${result.status}` : 'request';
+      notify(problem || (requestResultFailed(result)
+        ? `Test failed with ${status}. Edit the fields and test again.`
+        : `Test completed with ${status}.`), requestResultFailed(result) ? 'error' : 'success');
+    } catch (error) {
+      setCustomRequestTestResult({ ok: false, problems: [`The request could not be tested: ${errorMessage(error)}`] });
+    } finally {
+      setCustomRequestTestBusy(false);
+    }
   };
 
   const duplicateCustomRequest = async (item: Record<string, unknown>) => {
@@ -3429,7 +4016,7 @@ function App() {
                 setConfirmationPrompt(null);
                 void runOperation(prompt.operation, prompt.url, prompt.headers, prompt.body, prompt.environmentId,
                   prompt.environmentName, prompt.required ? confirmText : '', prompt.acceptIncomplete,
-                  prompt.token, prompt.useAccessToken, prompt.insecure);
+                  prompt.token, prompt.useAccessToken, prompt.insecure, prompt.executionDraft);
                 setConfirmText('');
               }}
             >{confirmationPrompt.insecure ? 'Send over HTTP' : 'Review and send'}</Button>
@@ -3447,7 +4034,7 @@ function App() {
       )}
 
       {customRequestEditor && (
-        <Dialog title={customRequestId ? 'Edit saved request' : 'New request'} detail="Prepare a reusable request. Nothing is sent until you choose Send." onClose={() => { setCustomRequestEditor(false); setCustomRequestId(''); }} className="wide-dialog">
+        <Dialog title={customRequestId ? 'Edit saved request' : 'New request'} detail="Build, test, and revise the request before saving. Access tokens are used for this test but are not stored with the request." onClose={() => { setCustomRequestEditor(false); setCustomRequestId(''); }} className="wide-dialog">
           <div className="segmented-control custom-request-mode" role="group" aria-label="Request creation mode">
             <button type="button" className={customRequestMode === 'form' ? 'selected' : ''} aria-pressed={customRequestMode === 'form'} onClick={() => setCustomRequestMode('form')}>Enter details</button>
             <button type="button" className={customRequestMode === 'curl' ? 'selected' : ''} aria-pressed={customRequestMode === 'curl'} onClick={() => setCustomRequestMode('curl')}>Paste curl</button>
@@ -3474,12 +4061,21 @@ function App() {
                     auth: parsed.auth,
                     body: parsed.body,
                   });
-                  setCustomRequestHeaders(parsed.headers.split(/\r?\n/).map((line) => {
-                    const separator = line.indexOf(':');
-                    return separator > 0
-                      ? { key: line.slice(0, separator).trim(), value: line.slice(separator + 1).trim(), enabled: true }
-                      : null;
-                  }).filter((header): header is { key: string; value: string; enabled: boolean } => header !== null));
+                  setCustomRequestHeaders(parsed.headers);
+                  if (parsed.token) setCustomRequestToken(parsed.token);
+                  const matchingEnvironment = environments.find((environment) => {
+                    try {
+                      return new URL(environment.baseUrl).origin === new URL(parsed.url).origin;
+                    } catch {
+                      return false;
+                    }
+                  });
+                  if (matchingEnvironment) {
+                    const environmentId = matchingEnvironment.environmentId || matchingEnvironment.id || '';
+                    setCustomRequestEnvironmentId(environmentId);
+                    if (!parsed.token) setCustomRequestToken(tokensByEnvironment[environmentId] || '');
+                  }
+                  setCustomRequestTestResult(null);
                 }}>Populate request</Button>
               </div>
             </div>
@@ -3488,13 +4084,89 @@ function App() {
           <form className="dialog-form custom-request-form" onSubmit={(event) => { void saveCustomRequest(event); }}>
             <Field label="Request name"><input name="name" autoFocus required defaultValue={customRequestDraft.name} placeholder="Example request" /></Field>
             <div className="form-grid">
-              <Field label="Method"><select name="method" defaultValue={customRequestDraft.method}>{methods.map((method) => <option key={method}>{method}</option>)}</select></Field>
+              <Field label="Method"><select name="method" value={customRequestDraft.method} onChange={(event) => {
+                const method = event.target.value;
+                setCustomRequestDraft((current) => ({
+                  ...current,
+                  method,
+                  body: ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && current.body.mode === 'none'
+                    ? { ...emptyRequestBody('raw', 'application/json'), value: current.body.value }
+                    : ['GET', 'HEAD'].includes(method) ? emptyRequestBody() : current.body,
+                }));
+              }}>{methods.map((method) => <option key={method}>{method}</option>)}</select></Field>
               <Field label="Address"><input name="url" required defaultValue={customRequestDraft.url} placeholder="/v1/items or https://api.example.com/v1/items" /></Field>
             </div>
-            <Field label="Authentication"><select name="auth" defaultValue={customRequestDraft.auth}><option value="none">None</option><option value="bearer">Bearer token</option></select></Field>
-            {customRequestHeaders.length > 0 && <div className="privacy-note">Imported headers: {customRequestHeaders.map((header) => header.key).join(', ')}</div>}
-            <Field label="Request body (JSON or text)"><textarea name="body" rows={4} defaultValue={customRequestDraft.body} placeholder='{"limit": 20}' /></Field>
-            <div className="dialog-actions"><Button type="button" onClick={() => { setCustomRequestEditor(false); setCustomRequestId(''); }}>Cancel</Button><Button variant="primary" type="submit">{customRequestId ? 'Save changes' : 'Save request'}</Button></div>
+            <Field label="Environment" required><select value={customRequestEnvironmentId} onChange={(event) => {
+              setCustomRequestEnvironmentId(event.target.value);
+              setCustomRequestToken(tokensByEnvironment[event.target.value] || '');
+              setCustomRequestConfirmation('');
+              setCustomRequestConfirmationRequired(false);
+              setCustomRequestTokenStatus('');
+            }} required>
+              <option value="">Choose an environment</option>
+              {environments.filter((environment) => environment.enabled !== false).map((environment) => (
+                <option key={environment.environmentId || environment.id} value={environment.environmentId || environment.id}>{environment.name}{environment.production ? ' · Production' : ''}</option>
+              ))}
+            </select></Field>
+            <div className="token-generator">
+              <div className="token-generator-head"><strong>Authentication</strong><small>Paste a token or generate one here. Tokens are never saved in the reusable request.</small></div>
+              <Field label="Authentication type"><select name="auth" value={customRequestDraft.auth} onChange={(event) => {
+                setCustomRequestDraft((current) => ({ ...current, auth: event.target.value }));
+                setCustomRequestTestResult(null);
+              }}><option value="none">No access token</option><option value="bearer">Access token (Bearer)</option></select></Field>
+              {customRequestDraft.auth === 'bearer' && <>
+                <div className="token-generator-controls custom-token-controls">
+                  <select aria-label="Token type" value={customRequestTokenTypeId} onChange={(event) => setCustomRequestTokenTypeId(event.target.value)}>
+                    <option value="">Choose token type</option>
+                    {tokenTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                  <Button type="button" onClick={() => { void generateCustomRequestToken(); }} disabled={!customRequestTokenTypeId || !customRequestEnvironmentId || customRequestTokenBusy}>{customRequestTokenBusy ? 'Generating…' : 'Generate token'}</Button>
+                </div>
+                <div className="token-input-row">
+                  <input
+                    type="password"
+                    aria-label="Access token"
+                    spellCheck={false}
+                    value={customRequestToken}
+                    onChange={(event) => { setCustomRequestToken(event.target.value); setCustomRequestTestResult(null); }}
+                    autoComplete="off"
+                    required
+                    placeholder="Paste or generate an access token"
+                  />
+                </div>
+              </>}
+              {customRequestTokenStatus && <small className={customRequestTokenStatus.toLowerCase().includes('successfully') ? 'token-status success' : 'token-status'}>{customRequestTokenStatus}</small>}
+            </div>
+            <Field label="Additional headers" hint="One header per line, in Name: value format. Bearer Authorization is supplied from the token field.">
+              <textarea rows={3} value={customRequestHeaders} onChange={(event) => { setCustomRequestHeaders(event.target.value); setCustomRequestTestResult(null); }} placeholder="Accept: application/json" />
+            </Field>
+            <RequestBodyEditor
+              method={customRequestDraft.method}
+              body={customRequestDraft.body}
+              onChange={(body) => setCustomRequestDraft((current) => ({ ...current, body }))}
+              headers={customRequestHeaders}
+              onError={(message) => notify(message, 'error')}
+              compact
+            />
+            {customRequestConfirmationRequired && (
+              <Field label={`Type “${environments.find((item) => (item.environmentId || item.id) === customRequestEnvironmentId)?.name || ''}” to confirm the test`}>
+                <input value={customRequestConfirmation} onChange={(event) => setCustomRequestConfirmation(event.target.value)} />
+              </Field>
+            )}
+            {customRequestTestResult && (
+              <div className={`custom-request-test-result ${requestResultFailed(customRequestTestResult) ? 'failed' : 'succeeded'}`} aria-live="polite">
+                <div>
+                  <strong>{typeof customRequestTestResult.status === 'number' ? `HTTP ${customRequestTestResult.status}` : resultError(customRequestTestResult) ? 'Request failed' : 'Response'}</strong>
+                  {typeof customRequestTestResult.durationMs === 'number' && <span>{Math.round(Number(customRequestTestResult.durationMs))} ms</span>}
+                </div>
+                <pre>{resultError(customRequestTestResult) || (typeof customRequestTestResult.body === 'string' ? customRequestTestResult.body : JSON.stringify(customRequestTestResult.body ?? '', null, 2))}</pre>
+              </div>
+            )}
+            <div className="dialog-actions">
+              <Button type="button" onClick={() => { setCustomRequestEditor(false); setCustomRequestId(''); }}>Cancel</Button>
+              <Button type="button" onClick={(event) => { const form = event.currentTarget.form; if (form) void testCustomRequest(form); }} disabled={customRequestTestBusy}>{customRequestTestBusy ? 'Testing…' : 'Test request'}</Button>
+              <Button variant="primary" type="submit">{customRequestId ? 'Save changes' : 'Save request'}</Button>
+            </div>
           </form>
           )}
         </Dialog>
@@ -4025,6 +4697,190 @@ function Catalog({
   );
 }
 
+function RequestBodyEditor({
+  method,
+  operation,
+  body,
+  onChange,
+  headers = '',
+  onError,
+  compact = false,
+}: {
+  method: string;
+  operation?: Operation;
+  body: RequestBodyDefinition;
+  onChange: (body: RequestBodyDefinition) => void;
+  headers?: string;
+  onError?: (message: string) => void;
+  compact?: boolean;
+}) {
+  const contract = bodyMediaTypesForOperation(operation);
+  const explicitMediaType = customRequestContentType(parseCustomRequestHeaders(headers));
+  const bodyMediaType = effectiveBodyMediaType(body);
+  const effectiveMediaType = explicitMediaType || bodyMediaType;
+  const jsonProblem = body.mode === 'raw' && body.format === 'json' && body.value.trim()
+    ? (() => { try { JSON.parse(body.value); return ''; } catch (error) { return errorMessage(error); } })()
+    : '';
+  const xmlProblem = body.mode === 'raw' && body.format === 'xml' && body.value.trim()
+    && new DOMParser().parseFromString(body.value, 'application/xml').querySelector('parsererror')
+    ? 'Enter valid XML.' : '';
+  const requiredProblem = contract.required && body.mode === 'none'
+    ? 'This operation declares a required request body.'
+    : '';
+  const unsupportedWarning = effectiveMediaType && contract.mediaTypes.length
+    && !contract.mediaTypes.includes(effectiveMediaType) && !(effectiveMediaType === 'multipart/form-data'
+      && contract.mediaTypes.some((type) => type.startsWith('multipart/')))
+    ? `The contract does not list ${effectiveMediaType}.`
+    : '';
+  const mismatchWarning = explicitMediaType && bodyMediaType && mediaTypeBase(explicitMediaType) !== mediaTypeBase(bodyMediaType)
+    ? `The explicit header is ${explicitMediaType}, while this body serializes as ${bodyMediaType}.`
+    : '';
+  const setMode = (mode: RequestBodyMode) => {
+    if (mode === body.mode) return;
+    const preferred = contract.recommendedMediaType;
+    if (mode === 'none') onChange(emptyRequestBody());
+    else if (mode === 'raw') {
+      const rawMediaType = preferred
+        && !preferred.includes('form-data')
+        && preferred !== 'application/x-www-form-urlencoded'
+        && preferred !== 'application/octet-stream'
+        ? preferred : mediaTypeForFormat(body.format, body.mediaType) || 'application/json';
+      onChange({
+        ...body,
+        mode,
+        format: formatForMediaType(rawMediaType),
+        mediaType: rawMediaType,
+        file: null,
+      });
+    }
+    else if (mode === 'form-urlencoded') onChange({ ...body, mode, mediaType: 'application/x-www-form-urlencoded', fields: body.fields.length ? body.fields : [{ key: '', value: '', enabled: true }] });
+    else if (mode === 'multipart') onChange({
+      ...body,
+      mode,
+      mediaType: preferred?.startsWith('multipart/') ? preferred : 'multipart/form-data',
+      multipartFields: body.multipartFields.length ? body.multipartFields : [{ kind: 'text', key: '', value: '', enabled: true }],
+    });
+    else if (mode === 'binary') onChange({ ...body, mode, mediaType: body.mediaType === 'application/octet-stream' ? body.mediaType : 'application/octet-stream', file: null });
+    else onChange({ ...body, mode, mediaType: 'application/json', query: body.query, variables: body.variables || '{}' });
+  };
+  const chooseFile = async (index: number | null) => {
+    const result = record(await window.desktop.pickRequestFile());
+    if (result.ok !== true) {
+      if (result.cancelled !== true) throw new Error(arrayOf<string>(result.problems)[0] || 'The file could not be selected.');
+      return;
+    }
+    const file = {
+      id: String(result.id || ''),
+      name: String(result.name || ''),
+      size: Number(result.size || 0),
+      contentType: String(result.contentType || 'application/octet-stream'),
+    };
+    if (index === null) onChange({ ...body, file, mediaType: file.contentType });
+    else onChange({
+      ...body,
+      multipartFields: body.multipartFields.map((field, fieldIndex) =>
+        fieldIndex === index ? { ...field, kind: 'file', file, value: '' } : field),
+    });
+  };
+  return (
+    <section className={`request-body-editor${compact ? ' compact' : ''}`} aria-label="Request body">
+      <div className="request-body-editor-head">
+        <div><strong>Request body</strong><small>{contract.required ? 'Required by this operation.' : ['POST', 'PUT', 'PATCH'].includes(method) ? 'Choose how this request is serialized.' : method === 'DELETE' ? 'No body is sent unless you add one.' : 'This method normally has no body.'}</small></div>
+        <span className={`body-contract-status${requiredProblem || jsonProblem || xmlProblem ? ' invalid' : ''}`}>{effectiveMediaType || 'No body'}</span>
+      </div>
+      <div className="request-body-mode-grid">
+        <Field label="Body type">
+          <select value={body.mode} onChange={(event) => setMode(event.target.value as RequestBodyMode)}>
+            <option value="none">None</option>
+            <option value="raw">Raw</option>
+            <option value="form-urlencoded">Form fields</option>
+            <option value="multipart">Multipart</option>
+            <option value="binary">Binary file</option>
+            <option value="graphql">GraphQL</option>
+          </select>
+        </Field>
+        {body.mode === 'raw' && (
+          <Field label="Format">
+            <select value={body.format} onChange={(event) => {
+              const format = event.target.value as RequestBodyFormat;
+              onChange({ ...body, format, mediaType: mediaTypeForFormat(format, body.mediaType) });
+            }}>
+              <option value="json">JSON</option>
+              <option value="xml">XML</option>
+              <option value="text">Text</option>
+              <option value="javascript">JavaScript</option>
+              <option value="html">HTML</option>
+              <option value="custom">Custom</option>
+            </select>
+          </Field>
+        )}
+        {body.mode !== 'none' && body.mode !== 'form-urlencoded' && body.mode !== 'graphql' && (
+          <Field label="Content-Type" hint={contract.mediaTypes.length ? `Declared: ${contract.mediaTypes.join(', ')}` : undefined}>
+            {contract.mediaTypes.length > 1 ? (
+              <select value={body.mediaType} onChange={(event) => onChange({ ...body, mediaType: event.target.value, format: formatForMediaType(event.target.value) })}>
+                {contract.mediaTypes.map((mediaType) => <option key={mediaType} value={mediaType}>{mediaType}</option>)}
+                {!contract.mediaTypes.includes(body.mediaType) && body.mediaType && <option value={body.mediaType}>{body.mediaType} (custom)</option>}
+              </select>
+            ) : <input value={body.mediaType} onChange={(event) => onChange({ ...body, mediaType: event.target.value })} placeholder="application/json" />}
+          </Field>
+        )}
+      </div>
+      {requiredProblem && <p className="field-error">{requiredProblem}</p>}
+      {unsupportedWarning && <p className="body-warning">{unsupportedWarning}</p>}
+      {mismatchWarning && <p className="body-warning">{mismatchWarning}</p>}
+      {body.mode === 'raw' && (
+        <>
+          <div className="body-editor-toolbar">
+            {body.format === 'json' && <Button type="button" disabled={!body.value.trim() || !!jsonProblem} onClick={() => onChange({ ...body, value: JSON.stringify(JSON.parse(body.value), null, 2) })}>Format JSON</Button>}
+            {body.format === 'xml' && <Button type="button" disabled={!body.value.trim() || !!xmlProblem} onClick={() => onChange({ ...body, value: prettyXml(body.value) || body.value })}>Format XML</Button>}
+            {contract.schema !== undefined && <Button type="button" onClick={() => onChange({ ...body, value: JSON.stringify(schemaExample(contract.schema), null, 2) })}>Generate example</Button>}
+          </div>
+          <textarea className="code-editor request-body-textarea" rows={8} spellCheck={false} value={body.value} onChange={(event) => onChange({ ...body, value: event.target.value })} placeholder={body.format === 'json' ? '{\n  \"example\": true\n}' : 'Enter the request body'} />
+          {jsonProblem && <p className="field-error">{jsonProblem}</p>}
+          {xmlProblem && <p className="field-error">{xmlProblem}</p>}
+        </>
+      )}
+      {body.mode === 'form-urlencoded' && (
+        <div className="body-fields-editor">
+          {body.fields.map((field, index) => <div className="body-field-row" key={`form-${index}`}>
+            <input type="checkbox" aria-label={`Enable ${field.key || `field ${index + 1}`}`} checked={field.enabled} onChange={(event) => onChange({ ...body, fields: body.fields.map((item, itemIndex) => itemIndex === index ? { ...item, enabled: event.target.checked } : item) })} />
+            <input aria-label="Field name" value={field.key} onChange={(event) => onChange({ ...body, fields: body.fields.map((item, itemIndex) => itemIndex === index ? { ...item, key: event.target.value } : item) })} placeholder="Field name" />
+            <input aria-label="Field value" value={field.value} onChange={(event) => onChange({ ...body, fields: body.fields.map((item, itemIndex) => itemIndex === index ? { ...item, value: event.target.value } : item) })} placeholder="Value" />
+            <button type="button" className="icon-button" aria-label="Remove field" onClick={() => onChange({ ...body, fields: body.fields.filter((_, itemIndex) => itemIndex !== index) })}>×</button>
+          </div>)}
+          <Button type="button" onClick={() => onChange({ ...body, fields: [...body.fields, { key: '', value: '', enabled: true }] })}>Add field</Button>
+        </div>
+      )}
+      {body.mode === 'multipart' && (
+        <div className="body-fields-editor">
+          {body.multipartFields.map((field, index) => <div className="body-field-row multipart-field-row" key={`multipart-${index}`}>
+            <input type="checkbox" aria-label={`Enable ${field.key || `part ${index + 1}`}`} checked={field.enabled} onChange={(event) => onChange({ ...body, multipartFields: body.multipartFields.map((item, itemIndex) => itemIndex === index ? { ...item, enabled: event.target.checked } : item) })} />
+            <select aria-label="Part type" value={field.kind} onChange={(event) => onChange({ ...body, multipartFields: body.multipartFields.map((item, itemIndex) => itemIndex === index ? { ...item, kind: event.target.value as 'text' | 'file' } : item) })}><option value="text">Text</option><option value="file">File</option></select>
+            <input aria-label="Part name" value={field.key} onChange={(event) => onChange({ ...body, multipartFields: body.multipartFields.map((item, itemIndex) => itemIndex === index ? { ...item, key: event.target.value } : item) })} placeholder="Part name" />
+            {field.kind === 'text'
+              ? <input aria-label="Part value" value={field.value} onChange={(event) => onChange({ ...body, multipartFields: body.multipartFields.map((item, itemIndex) => itemIndex === index ? { ...item, value: event.target.value } : item) })} placeholder="Value" />
+              : <Button type="button" onClick={() => { void chooseFile(index).catch((error) => onError?.(errorMessage(error))); }}>{field.file?.name || 'Choose file'}</Button>}
+            <button type="button" className="icon-button" aria-label="Remove part" onClick={() => onChange({ ...body, multipartFields: body.multipartFields.filter((_, itemIndex) => itemIndex !== index) })}>×</button>
+          </div>)}
+          <Button type="button" onClick={() => onChange({ ...body, multipartFields: [...body.multipartFields, { kind: 'text', key: '', value: '', enabled: true }] })}>Add part</Button>
+        </div>
+      )}
+      {body.mode === 'binary' && (
+        <div className="binary-body-picker">
+          <Button type="button" onClick={() => { void chooseFile(null).catch((error) => onError?.(errorMessage(error))); }}>{body.file?.name || 'Choose file'}</Button>
+          <span>{body.file ? `${body.file.name} · ${Math.round(body.file.size / 1024)} KB` : 'The selected file is read by the desktop app only when the request is sent.'}</span>
+        </div>
+      )}
+      {body.mode === 'graphql' && (
+        <div className="graphql-body-editor">
+          <Field label="Query"><textarea className="code-editor" rows={7} value={body.query} onChange={(event) => onChange({ ...body, query: event.target.value })} placeholder={'query Example($id: ID!) {\\n  item(id: $id) { id name }\\n}'} /></Field>
+          <Field label="Variables"><textarea className="code-editor" rows={4} value={body.variables} onChange={(event) => onChange({ ...body, variables: event.target.value })} placeholder={'{"id":"example"}'} /></Field>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function RequestDialog({
   operation,
   workspaceId,
@@ -4082,8 +4938,8 @@ function RequestDialog({
   requestPlanningBusy: boolean;
   headers: string;
   onHeaders: (headers: string) => void;
-  body: string;
-  onBody: (body: string) => void;
+  body: RequestBodyDefinition;
+  onBody: (body: RequestBodyDefinition) => void;
   showHeaderParameters: boolean;
   response: Record<string, unknown> | null;
   onVariablesSaved: (variables: Variable[]) => void;
@@ -4107,7 +4963,6 @@ function RequestDialog({
   const [generatingToken, setGeneratingToken] = useState(false);
   const [tokenStatus, setTokenStatus] = useState('');
   const [responseView, setResponseView] = useState<'raw' | 'json' | 'xml'>('raw');
-  const [requestBodyFormat, setRequestBodyFormat] = useState<'raw' | 'json' | 'xml'>('raw');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyScope, setHistoryScope] = useState<'request' | 'workspace' | 'pinned' | 'all'>('request');
   const [historyEntries, setHistoryEntries] = useState<RequestHistoryEntry[]>([]);
@@ -4157,15 +5012,6 @@ function RequestDialog({
     }
   }, [formattedJson, rawResponse]);
   const formattedXml = useMemo(() => rawResponse.trim().startsWith('<') ? prettyXml(rawResponse) : null, [rawResponse]);
-  const formattedRequestJson = useMemo(() => {
-    if (!body.trim()) return null;
-    try {
-      return JSON.stringify(JSON.parse(body), null, 2);
-    } catch {
-      return null;
-    }
-  }, [body]);
-  const formattedRequestXml = useMemo(() => body.trim().startsWith('<') ? prettyXml(body) : null, [body]);
   useEffect(() => {
     setResponseView(formattedJson !== null ? 'json' : formattedXml !== null ? 'xml' : 'raw');
   }, [formattedJson, formattedXml]);
@@ -4265,21 +5111,49 @@ function RequestDialog({
       const separator = line.indexOf(':');
       return separator > 0 ? [line.slice(0, separator).trim(), line.slice(separator + 1).trim()] as const : null;
     }).filter((entry): entry is readonly [string, string] => entry !== null)))) {
+      if (body.mode === 'multipart' && name.toLowerCase() === 'content-type') continue;
       lines.push(`  -H ${shellQuote(`${name}: ${value}`)}`);
     }
     for (const parameter of parameters.filter((item) => item.in === 'header' && values[item.name])) {
       lines.push(`  -H ${shellQuote(`${parameter.name}: ${values[parameter.name]}`)}`);
     }
-    if (body.trim()) lines.push(`  --data-raw ${shellQuote(body)}`);
+    const curlContentType = effectiveBodyMediaType(body);
+    if (curlContentType && body.mode !== 'multipart' && !Object.keys(Object.fromEntries(headers.split(/\r?\n/).flatMap((line) => {
+      const separator = line.indexOf(':');
+      return separator > 0 ? [[line.slice(0, separator).trim().toLowerCase(), '']] : [];
+    }))).includes('content-type')) {
+      lines.push(`  -H ${shellQuote(`Content-Type: ${curlContentType}`)}`);
+    }
+    if (body.mode === 'raw' && body.value) lines.push(`  --data-raw ${shellQuote(body.value)}`);
+    if (body.mode === 'form-urlencoded') {
+      for (const field of body.fields.filter((field) => field.enabled && field.key)) {
+        lines.push(`  --data-urlencode ${shellQuote(`${field.key}=${field.value}`)}`);
+      }
+    }
+    if (body.mode === 'graphql') lines.push(`  --data-raw ${shellQuote(graphqlBodyValue(body))}`);
+    if (body.mode === 'multipart') {
+      for (const field of body.multipartFields.filter((field) => field.enabled && field.key)) {
+        lines.push(`  --form ${shellQuote(field.kind === 'file' ? `${field.key}=@${field.file?.name || '<choose-file>'}` : `${field.key}=${field.value}`)}`);
+      }
+    }
+    if (body.mode === 'binary') lines.push(`  --data-binary ${shellQuote(`@${body.file?.name || '<choose-file>'}`)}`);
     return lines.join(' \\\n');
   }, [body, headers, operation.httpMethod, parameters, requestUrl, useAccessToken, values]);
   const [copyState, setCopyState] = useState<'idle' | 'response' | 'curl'>('idle');
+  const [authOpen, setAuthOpen] = useState(true);
+  const [requestSplit, setRequestSplit] = useState(52);
+  const [requestWidth, setRequestWidth] = useState<number | null>(null);
+  const [requestRight, setRequestRight] = useState(0);
   const [requestHeight, setRequestHeight] = useState<number | null>(null);
   const [requestBottom, setRequestBottom] = useState(0);
   const resizeStart = useRef<{ pointerY: number; height: number; bottom: number; edge: 'top' | 'bottom' } | null>(null);
+  const widthResizeStart = useRef<{ pointerX: number; width: number; right: number; edge: 'left' | 'right' } | null>(null);
+  const splitResizeStart = useRef<{ pointerX: number; split: number } | null>(null);
   const requestPanelRef = useRef<HTMLElement | null>(null);
   const maximumRequestHeight = () => Math.max(320, window.innerHeight - (window.desktop.platform === 'win' ? 64 : 16));
   const minimumRequestHeight = () => Math.min(360, maximumRequestHeight());
+  const maximumRequestWidth = () => Math.max(320, window.innerWidth - 16);
+  const minimumRequestWidth = () => Math.min(720, maximumRequestWidth());
   const availableRequestHeight = () => maximumRequestHeight() - requestBottom;
   const resizeRequest = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!resizeStart.current) return;
@@ -4304,6 +5178,38 @@ function RequestDialog({
     if (!panel) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     resizeStart.current = { pointerY: event.clientY, height: panel.getBoundingClientRect().height, bottom: requestBottom, edge };
+  };
+  const resizeRequestWidth = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!widthResizeStart.current) return;
+    const delta = event.clientX - widthResizeStart.current.pointerX;
+    const { edge, width, right } = widthResizeStart.current;
+    if (edge === 'left') {
+      setRequestWidth(Math.min(maximumRequestWidth() - right, Math.max(minimumRequestWidth(), width - delta)));
+      return;
+    }
+    const nextWidth = Math.min(maximumRequestWidth(), Math.max(minimumRequestWidth(), width + delta));
+    setRequestWidth(nextWidth);
+    setRequestRight(Math.max(0, right - (nextWidth - width)));
+  };
+  const startRequestWidthResize = (event: ReactPointerEvent<HTMLDivElement>, edge: 'left' | 'right') => {
+    event.preventDefault();
+    const panel = requestPanelRef.current;
+    if (!panel) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    widthResizeStart.current = { pointerX: event.clientX, width: panel.getBoundingClientRect().width, right: requestRight, edge };
+  };
+  const resizeRequestSplit = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!splitResizeStart.current) return;
+    const panelWidth = requestPanelRef.current?.getBoundingClientRect().width ?? 960;
+    const usableWidth = Math.max(1, panelWidth - 10);
+    const deltaPercent = ((event.clientX - splitResizeStart.current.pointerX) / usableWidth) * 100;
+    const minPercent = Math.min(42, Math.max(28, (320 / usableWidth) * 100));
+    setRequestSplit(Math.min(100 - minPercent, Math.max(minPercent, splitResizeStart.current.split + deltaPercent)));
+  };
+  const startRequestSplitResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    splitResizeStart.current = { pointerX: event.clientX, split: requestSplit };
   };
   const copyText = async (value: string, kind: 'response' | 'curl') => {
     try {
@@ -4377,10 +5283,30 @@ function RequestDialog({
         aria-modal="true"
         aria-labelledby="request-title"
         style={{
+          ...(requestWidth === null ? {} : { width: `${requestWidth}px` }),
+          ...(requestRight > 0 ? { marginRight: `${requestRight}px` } : {}),
           ...(requestHeight === null ? {} : { height: `${requestHeight}px` }),
           ...(requestBottom > 0 ? { marginBottom: `${requestBottom}px` } : {}),
         }}
       >
+        <div
+          className="request-width-resizer request-width-resizer-left"
+          role="separator"
+          aria-label="Resize request builder from left"
+          aria-orientation="vertical"
+          tabIndex={0}
+          onPointerDown={(event) => startRequestWidthResize(event, 'left')}
+          onPointerMove={resizeRequestWidth}
+          onPointerUp={() => { widthResizeStart.current = null; }}
+          onPointerCancel={() => { widthResizeStart.current = null; }}
+          onDoubleClick={() => { setRequestWidth(null); setRequestRight(0); }}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            const current = requestPanelRef.current?.getBoundingClientRect().width ?? 960;
+            setRequestWidth(Math.min(maximumRequestWidth(), Math.max(minimumRequestWidth(), current + (event.key === 'ArrowLeft' ? 32 : -32))));
+          }}
+        />
         <div
           className="request-height-resizer"
           role="separator"
@@ -4414,7 +5340,10 @@ function RequestDialog({
           <Button variant="primary" disabled={busy || !environment} onClick={onSend}>{busy ? 'Sending…' : 'Send'} <span className="send-shortcut">{sendShortcut}</span></Button>
         </div>
         <div className="request-context"><strong>{operation.summary || operation.pathTemplate}</strong><span>{operation.description || 'Review the inputs below before sending.'}</span></div>
-        <div className="request-content">
+        <div
+          className="request-content"
+          style={{ '--request-column': `${requestSplit}fr`, '--response-column': `${100 - requestSplit}fr` } as CSSProperties}
+        >
           <section className="request-section">
             <div className="request-section-head">
               <div><h3>Request settings</h3><p>Values are used for this request only.</p></div>
@@ -4491,88 +5420,92 @@ function RequestDialog({
                 <input required={parameter.required === true} aria-required={parameter.required === true} value={values[parameter.name] || ''} onChange={(event) => onValues({ ...values, [parameter.name]: event.target.value })} placeholder={parameter.schema?.type || 'Enter a value'} />
               </Field>
             ))}
-            <div className="token-generator">
-              <div className="token-generator-head">
-                <div><strong>Authentication</strong><small>Choose whether this request sends a bearer access token. The server decides whether authentication is required.</small></div>
-              </div>
-              <div className="token-generator-controls">
-                <select aria-label="Authentication" value={useAccessToken ? 'bearer' : 'none'} onChange={(event) => onUseAccessToken(event.target.value === 'bearer')}>
-                  <option value="none">No Access Token</option>
-                  <option value="bearer">Access Token (Bearer)</option>
-                </select>
-                <select aria-label="Token type" value={selectedTokenTypeId} onChange={(event) => setSelectedTokenTypeId(event.target.value)} disabled={!useAccessToken || tokenTypes.length === 0}>
-                  <option value="">Choose token type</option>
-                  {tokenTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-                <Button type="button" onClick={() => { void generateToken(); }} disabled={!useAccessToken || !selectedTokenTypeId || !environment || generatingToken}>{generatingToken ? 'Generating…' : 'Generate token'}</Button>
-              </div>
-              {useAccessToken ? (
-                <div className="token-input-row">
-                  <input type="password" aria-label="Access token" spellCheck={false} value={token} onChange={(event) => onToken(event.target.value)} autoComplete="off" placeholder="Generated or pasted access token" />
-                  <Button type="button" onClick={() => { void copyToken(); }} disabled={!token}>Copy</Button>
+            <details
+              className={`token-generator authentication-panel${useAccessToken ? ' authentication-enabled' : ''}`}
+              open={authOpen}
+              onToggle={(event) => setAuthOpen(event.currentTarget.open)}
+            >
+              <summary className="authentication-summary">
+                <span className="authentication-icon" aria-hidden="true">{useAccessToken ? '◆' : '◇'}</span>
+                <span className="authentication-copy">
+                  <strong>Authentication</strong>
+                  <small>Secure credentials for this request only</small>
+                </span>
+                <span className={`authentication-state${useAccessToken ? ' enabled' : ''}`}>{useAccessToken ? 'Bearer' : 'None'}</span>
+                <span className="authentication-chevron" aria-hidden="true">⌄</span>
+              </summary>
+              <div className="authentication-body">
+                <div className="token-generator-controls authentication-controls">
+                  <label className="authentication-control">
+                    <span>Authentication type</span>
+                    <select value={useAccessToken ? 'bearer' : 'none'} onChange={(event) => onUseAccessToken(event.target.value === 'bearer')}>
+                      <option value="none">No authentication</option>
+                      <option value="bearer">Bearer token</option>
+                    </select>
+                  </label>
+                  <label className="authentication-control">
+                    <span>Token source</span>
+                    <select value={selectedTokenTypeId} onChange={(event) => setSelectedTokenTypeId(event.target.value)} disabled={!useAccessToken || tokenTypes.length === 0}>
+                      <option value="">{tokenTypes.length ? 'Choose token type' : 'No token types configured'}</option>
+                      {tokenTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                  </label>
+                  <div className="authentication-generate">
+                    <span aria-hidden="true">&nbsp;</span>
+                    <Button type="button" onClick={() => { void generateToken(); }} disabled={!useAccessToken || !selectedTokenTypeId || !environment || generatingToken}>{generatingToken ? 'Generating…' : 'Generate token'}</Button>
+                  </div>
                 </div>
-              ) : <small className="token-status">No Authorization header will be added by Reqzen.</small>}
-              {tokenStatus && <small className={tokenStatus.toLowerCase().includes('successfully') || tokenStatus.toLowerCase().includes('copied') ? 'token-status success' : 'token-status'}>{tokenStatus}</small>}
-            </div>
+                {useAccessToken ? (
+                  <label className="authentication-token-field">
+                    <span>Access token</span>
+                    <div className="token-input-row">
+                      <input type="password" spellCheck={false} value={token} onChange={(event) => onToken(event.target.value)} autoComplete="off" placeholder="Paste an existing token or generate one above" />
+                      <Button type="button" onClick={() => { void copyToken(); }} disabled={!token}>{tokenStatus === 'Access token copied.' ? 'Copied' : 'Copy'}</Button>
+                    </div>
+                  </label>
+                ) : <small className="token-status neutral">Reqzen will not add an Authorization header.</small>}
+                {tokenStatus && <small className={tokenStatus.toLowerCase().includes('successfully') || tokenStatus.toLowerCase().includes('copied') ? 'token-status success' : 'token-status'}>{tokenStatus}</small>}
+              </div>
+            </details>
             <Field label="Additional headers" hint="One header per line, in Name: value format.">
               <textarea rows={3} value={headers} onChange={(event) => onHeaders(event.target.value)} placeholder="Accept: application/json" />
             </Field>
-            {bodyMethod && (
-              <div className="field request-body-field">
-                <div className="request-body-label">
-                  <span>Request body (JSON, XML, or text)</span>
-                  <div className="segmented-control compact-segments" role="group" aria-label="Request body format">
-                    <button type="button" className={requestBodyFormat === 'raw' ? 'selected' : ''} onClick={() => {
-                      if (requestBodyFormat === 'json' && formattedRequestJson !== null) {
-                        onBody(JSON.stringify(JSON.parse(body)));
-                      } else if (requestBodyFormat === 'xml' && formattedRequestXml !== null) {
-                        onBody(body.replace(/>\s+</g, '><').trim());
-                      }
-                      setRequestBodyFormat('raw');
-                    }}>Raw</button>
-                    <button
-                      type="button"
-                      className={requestBodyFormat === 'json' ? 'selected' : ''}
-                      disabled={formattedRequestJson === null}
-                      onClick={() => {
-                        if (formattedRequestJson !== null) onBody(formattedRequestJson);
-                        setRequestBodyFormat('json');
-                      }}
-                    >JSON pretty</button>
-                    <button
-                      type="button"
-                      className={requestBodyFormat === 'xml' ? 'selected' : ''}
-                      disabled={formattedRequestXml === null}
-                      onClick={() => {
-                        if (formattedRequestXml !== null) onBody(formattedRequestXml);
-                        setRequestBodyFormat('xml');
-                      }}
-                    >XML pretty</button>
-                  </div>
-                </div>
-                <textarea
-                  rows={6}
-                  spellCheck={false}
-                  value={body}
-                  onChange={(event) => {
-                    setRequestBodyFormat('raw');
-                    onBody(event.target.value);
-                  }}
-                  placeholder='{"example": true}'
-                />
-              </div>
-            )}
+            {(bodyMethod || body.mode !== 'none') && <RequestBodyEditor method={operation.httpMethod} operation={operation} body={body} onChange={onBody} headers={headers} onError={(message) => onNotify(message, 'error')} />}
             {collections.length > 0 && (
               <Field label="Add to collection"><select value="" onChange={(event) => { if (event.target.value) onAddToCollection(event.target.value); }}>
                 <option value="">Choose a collection</option>{collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
               </select></Field>
             )}
           </section>
+          <div
+            className="request-pane-resizer"
+            role="separator"
+            aria-label="Resize request and response panes"
+            aria-orientation="vertical"
+            aria-valuemin={28}
+            aria-valuemax={72}
+            aria-valuenow={Math.round(requestSplit)}
+            tabIndex={0}
+            onPointerDown={startRequestSplitResize}
+            onPointerMove={resizeRequestSplit}
+            onPointerUp={() => { splitResizeStart.current = null; }}
+            onPointerCancel={() => { splitResizeStart.current = null; }}
+            onDoubleClick={() => setRequestSplit(52)}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+              event.preventDefault();
+              setRequestSplit((split) => Math.min(72, Math.max(28, split + (event.key === 'ArrowRight' ? 2 : -2))));
+            }}
+          ><span aria-hidden="true" /></div>
           <section className="response-section" aria-live="polite">
             <div className="request-section-head response-section-title">
               <div>
                 <h3>{selectedHistory ? 'Historical response' : 'Response'}</h3>
-                <p>{selectedHistory ? `${selectedHistory.operation.method} ${selectedHistory.operation.path} · ${new Date(selectedHistory.createdAt).toLocaleString()}` : 'Results are redacted before they are shown.'}</p>
+                <p>{selectedHistory
+                  ? `${selectedHistory.operation.method} ${selectedHistory.operation.path} · ${new Date(selectedHistory.createdAt).toLocaleString()}`
+                  : response?.restored
+                    ? 'Last execution restored with the request details from this API.'
+                    : 'Results are redacted before they are shown.'}</p>
               </div>
               <div className="response-heading-actions">
                 {displayedResult && typeof displayedResult.status === 'number' && <span className={`response-status ${displayedResult.status >= 200 && displayedResult.status < 300 ? 'ok' : 'bad'}`}>{displayedResult.status} {displayedResult.status >= 200 && displayedResult.status < 300 ? 'OK' : 'Error'}</span>}
@@ -4775,6 +5708,24 @@ function RequestDialog({
               Math.max(minimumRequestHeight(), current + appliedDelta)));
           }}
         ><span aria-hidden="true" /></div>
+        <div
+          className="request-width-resizer request-width-resizer-right"
+          role="separator"
+          aria-label="Resize request builder from right"
+          aria-orientation="vertical"
+          tabIndex={0}
+          onPointerDown={(event) => startRequestWidthResize(event, 'right')}
+          onPointerMove={resizeRequestWidth}
+          onPointerUp={() => { widthResizeStart.current = null; }}
+          onPointerCancel={() => { widthResizeStart.current = null; }}
+          onDoubleClick={() => { setRequestWidth(null); setRequestRight(0); }}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            const current = requestPanelRef.current?.getBoundingClientRect().width ?? 960;
+            setRequestWidth(Math.min(maximumRequestWidth(), Math.max(minimumRequestWidth(), current + (event.key === 'ArrowRight' ? 32 : -32))));
+          }}
+        />
       </section>
       {valueToUse && (
         <UseResponseValueDialog
@@ -4787,11 +5738,11 @@ function RequestDialog({
           value={valueToUse.value}
           parameters={parameters.map((parameter) => parameter.name)}
           allowBody={bodyMethod}
-          body={body}
+          body={body.value}
           headers={headers}
           onValues={onValues}
           values={values}
-          onBody={onBody}
+          onBody={(value) => onBody({ ...body, mode: 'raw', value })}
           onHeaders={onHeaders}
           onVariablesSaved={onVariablesSaved}
           onNotify={onNotify}
@@ -6082,6 +7033,19 @@ function Settings({
               <div className="card-title-row"><div><h2>Privacy and data</h2><p>Reqzen is designed to keep you in control of your code and requests.</p></div></div>
               <div className="history-settings-panel">
                 <div className="card-title-row"><div><h3>Request history</h3><p>Known credentials are masked, but other private data may remain. Local history is not encrypted.</p></div></div>
+                <label className="check-row history-restore-setting">
+                  <input
+                    type="checkbox"
+                    checked={preferences.requestHistory.restoreLastExecution}
+                    onChange={(event) => onPreferences({
+                      requestHistory: {
+                        ...preferences.requestHistory,
+                        restoreLastExecution: event.target.checked,
+                      },
+                    })}
+                  />
+                  <span><strong>Remember last execution</strong><small>Restore each API’s last request inputs and response when you return. Sensitive values remain redacted.</small></span>
+                </label>
                 <div className="form-grid history-settings-grid">
                   <Field label="Storage">
                     <select value={preferences.requestHistory.mode} onChange={(event) => onPreferences({

@@ -34,3 +34,25 @@ test('saved requests round-trip, and a damaged file loads as none', () => {
   fs.writeFileSync(file, '{oops');
   assert.deepEqual(custom.load(file), []);
 });
+
+test('normalizes legacy bodies and persists typed bodies without selected files', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'custom-body-'));
+  const file = path.join(dir, 'custom.json');
+  custom.save(file, [{ id: custom.newId(), name: 'Legacy', method: 'POST', url: '/legacy', body: '{"ok":true}' }]);
+  assert.equal(custom.load(file)[0].body.mode, 'raw');
+  assert.equal(custom.load(file)[0].body.value, '{"ok":true}');
+
+  const result = custom.validate({
+    name: 'Upload',
+    method: 'POST',
+    url: '/upload',
+    body: {
+      mode: 'multipart',
+      mediaType: 'multipart/form-data',
+      multipartFields: [{ kind: 'file', key: 'file', value: '', enabled: true, file: { id: 'secret-path' } }],
+    },
+  });
+  assert.deepEqual(result.problems, []);
+  assert.equal(result.value.body.multipartFields[0].file, undefined);
+  assert.equal(JSON.stringify(result.value).includes('secret-path'), false);
+});

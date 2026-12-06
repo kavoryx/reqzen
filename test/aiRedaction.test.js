@@ -25,6 +25,19 @@ test('short values explicitly marked as tokens are also redacted', () => {
   assert.equal(aiRedaction.redact('q9'), '[REDACTED]');
 });
 
+test('sensitive keyed form fields are registered by key and value', () => {
+  aiRedaction.registerSensitiveValues({
+    body: {
+      mode: 'form-urlencoded',
+      fields: [
+        { key: 'credential', value: 'form-sensitive-credential-91', enabled: true },
+        { key: 'publicName', value: 'visible-name', enabled: true },
+      ],
+    },
+  });
+  assert.equal(aiRedaction.redact('form-sensitive-credential-91 visible-name'), '[REDACTED] visible-name');
+});
+
 test('common bearer, key-value, JWT, and provider token formats are redacted', () => {
   const jwt = [
     'eyJhbGciOiJIUzI1NiJ9',

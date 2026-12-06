@@ -67,9 +67,23 @@ test('checked requests persist history and opt-in response mappings across resta
     workspaceId: opened.id, operationId: operation.operationId, variableId, environmentId: 'dev', segments: ['data', 'id'],
   });
   assert.equal(mapping.ok, true);
-  const run = { operation, method: 'GET', url: 'https://dev.example/orders', headers: {}, body: null, environmentId: 'dev', environmentName: 'Dev', confirmEnvironment: 'Dev', noAuth: true };
+  const run = {
+    operation, method: 'GET', url: 'https://dev.example/orders', headers: {}, body: null,
+    environmentId: 'dev', environmentName: 'Dev', confirmEnvironment: 'Dev', noAuth: true,
+    draft: {
+      environmentId: 'dev',
+      useAccessToken: false,
+      acceptIncomplete: false,
+      values: { customer: 'Acme' },
+      document: 'Load Acme orders',
+      headers: 'Accept: application/json',
+      body: { mode: 'none', mediaType: '', format: 'json', value: '', fields: [], multipartFields: [], file: null, query: '', variables: '{}' },
+    },
+  };
   const first = await ipc['request:run'](event, run);
   assert.equal(first.status, 200);
+  assert.equal(ipc['history:get'](event, first.historyId).entry.request.draft.values.customer, 'Acme');
+  assert.equal(ipc['history:get'](event, first.historyId).entry.request.draft.environmentId, 'dev');
   assert.equal(ipc['variables:list']().variables[0].byEnvironment.dev, 'first');
   assert.equal(ipc['history:get'](event, first.historyId).entry.response.body, response.body);
 
