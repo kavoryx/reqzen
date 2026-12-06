@@ -7044,7 +7044,7 @@ function Settings({
                       },
                     })}
                   />
-                  <span><strong>Remember last execution</strong><small>Restore each API’s last request inputs and response when you return. Sensitive values remain redacted.</small></span>
+                  <span><strong>Remember last execution</strong><small>Restore each API’s last request inputs and displayed response when you return. Sensitive request inputs remain redacted.</small></span>
                 </label>
                 <div className="form-grid history-settings-grid">
                   <Field label="Storage">

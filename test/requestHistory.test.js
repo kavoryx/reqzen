@@ -26,7 +26,7 @@ function sample(id = 'run:1') {
   };
 }
 
-test('sanitizes sensitive request and response values', () => {
+test('sanitizes sensitive request values while preserving the displayed response', () => {
   const entry = requestHistory.sanitizeEntry({
     ...sample(),
     request: {
@@ -50,7 +50,7 @@ test('sanitizes sensitive request and response values', () => {
   assert.equal(entry.request.url.includes('secret-value'), false);
   assert.equal(entry.request.headers.Authorization, '[REDACTED]');
   assert.equal(entry.request.body.includes('secret-value'), false);
-  assert.equal(entry.response.body.includes('secret-value'), false);
+  assert.equal(entry.response.body, '{"id":"123","token":"secret-value"}');
   assert.equal(entry.request.draft.values.id, '123');
   assert.equal(entry.request.draft.values.token, '[REDACTED]');
   assert.match(entry.request.draft.headers, /X-Api-Key: \[REDACTED\]/);
@@ -141,7 +141,7 @@ test('pins are preserved when the limit is reached or exceeded', () => {
     entries.map((entry) => entry.id));
 });
 
-test('redacts sensitive values from XML, headers and URL query values', () => {
+test('redacts sensitive request values without changing displayed response XML and headers', () => {
   const entry = requestHistory.sanitizeEntry({
     ...sample(),
     request: {
@@ -149,15 +149,19 @@ test('redacts sensitive values from XML, headers and URL query values', () => {
       url: 'https://user:pass@example.test/?api_key=alpha%20beta&order=123',
       headers: { 'X-Client-Secret': 'alpha beta' },
     },
-    response: { body: '<response clientSecret="alpha beta"><password>alpha beta</password><id>123</id></response>' },
+    response: {
+      headers: { Authorization: 'Bearer visible-response-value' },
+      body: '<response clientSecret="alpha beta"><password>alpha beta</password><id>123</id></response>',
+    },
   }, aiRedaction.redact);
   assert.equal(entry.request.url.includes('alpha'), false);
   assert.equal(entry.request.url.includes('user:pass'), false);
   assert.equal(entry.request.headers['X-Client-Secret'], '[REDACTED]');
-  assert.equal(entry.response.body, '<response clientSecret="[REDACTED]"><password>[REDACTED]</password><id>123</id></response>');
+  assert.equal(entry.response.headers.Authorization, 'Bearer visible-response-value');
+  assert.equal(entry.response.body, '<response clientSecret="alpha beta"><password>alpha beta</password><id>123</id></response>');
 });
 
-test('resanitizes legacy history while retaining identity and isolates empty-workspace clearing', () => {
+test('resanitizes legacy requests while preserving response identity and isolating empty-workspace clearing', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-history-'));
   const file = path.join(directory, 'history.json');
   const legacy = requestHistory.sanitizeEntry(sample(), String);
@@ -165,10 +169,10 @@ test('resanitizes legacy history while retaining identity and isolates empty-wor
   legacy.pinned = true;
   fs.writeFileSync(file, JSON.stringify([legacy]));
   const store = requestHistory.createStore(file, undefined, aiRedaction.redact);
-  assert.equal(JSON.parse(store.get(legacy.id).response.body).password, '[REDACTED]');
+  assert.equal(JSON.parse(store.get(legacy.id).response.body).password, 'old private value');
   assert.equal(store.get(legacy.id).createdAt, legacy.createdAt);
   assert.equal(store.get(legacy.id).pinned, true);
-  assert.equal(fs.readFileSync(file, 'utf8').includes('old private value'), false);
+  assert.equal(fs.readFileSync(file, 'utf8').includes('old private value'), true);
   store.add({ ...sample('empty'), workspaceId: '' }, String);
   store.clear('');
   assert.equal(store.get('empty'), null);
