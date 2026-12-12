@@ -1,0 +1,94 @@
+[
+  {
+    "id": "write-order-create",
+    "category": "write",
+    "question": "create an order for customer 7",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.orders.create",
+      "shop.gql.mutation.createOrder"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "write-customer-create",
+    "category": "write",
+    "question": "create a new customer",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.customers.create"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "write-item-update",
+    "category": "write",
+    "question": "change the price of item 42",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.items.update"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "write-category-add-item",
+    "category": "write",
+    "question": "add item 42 to a category",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.categories.addItem"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "write-order-cancel",
+    "category": "write",
+    "question": "cancel order 15",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.orders.cancel"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "write-payment-refund",
+    "category": "write",
+    "question": "refund payment 9",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.payments.refund"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "write-invoice-send",
+    "category": "write",
+    "question": "send invoice 3 to the customer",
+    "catalog": "billing",
+    "expectTop3": [
+      "billing.invoices.send"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  }
+]

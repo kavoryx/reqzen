@@ -1,0 +1,94 @@
+{
+  "kind": "graphql",
+  "name": "GraphQL Kotlin (best effort)",
+  "schema": {
+    "fileExtensions": [
+      ".graphqls",
+      ".graphql",
+      ".gqls"
+    ],
+    "includePaths": [
+      "src/main/resources/**"
+    ],
+    "skipPathPattern": "(^|/)(src/test|test|tests|target|build)/",
+    "rootTypes": {
+      "query": "Query",
+      "mutation": "Mutation",
+      "subscription": "Subscription"
+    },
+    "honourExtendType": true,
+    "descriptionSources": [
+      "blockString",
+      "hashComment"
+    ],
+    "internalMarkers": [
+      {
+        "commentPattern": "(?i)(internal|service-to-service|do not wire this query into any ui)",
+        "visibility": "INTERNAL"
+      }
+    ]
+  },
+  "resolvers": {
+    "fileExtensions": [
+      ".kt"
+    ],
+    "skipFilePattern": "(Test|IT)\\.kt$",
+    "classMarkers": [
+      "Query",
+      "Mutation"
+    ],
+    "confidence": "best-effort",
+    "operations": [
+      {
+        "marker": "Query",
+        "type": "query",
+        "fieldArgument": null,
+        "fieldFallback": "methodName"
+      },
+      {
+        "marker": "Mutation",
+        "type": "mutation",
+        "fieldArgument": null,
+        "fieldFallback": "methodName"
+      }
+    ],
+    "fieldFetchers": [],
+    "argumentAnnotations": [],
+    "nullabilityAnnotations": {
+      "required": [],
+      "optional": []
+    },
+    "permissions": [],
+    "dataLoaderMarkers": [],
+    "deprecatedMarkers": [
+      "Deprecated"
+    ],
+    "visibilityMarkers": [],
+    "docSources": [
+      "kdoc"
+    ]
+  },
+  "endpoint": {
+    "defaultPath": "/graphql",
+    "propertyKeys": [
+      "graphql.endpoint"
+    ],
+    "propertyFiles": [
+      "application.yml",
+      "application.properties"
+    ],
+    "tryTrailingSlash": true
+  },
+  "transport": {
+    "method": "POST",
+    "contentType": "application/json",
+    "bodyShape": "{query,variables,operationName}"
+  },
+  "selection": {
+    "defaultDepth": 2,
+    "autoUnwrap": [
+      "content"
+    ],
+    "maxFields": 200
+  }
+}

@@ -30,9 +30,20 @@
     "dist:win": "npm run build && electron-builder --config electron-builder.config.cjs --win --publish never",
     "release:sync": "node scripts/release-config.cjs sync",
     "release:verify": "node scripts/release-config.cjs verify",
-    "test": "node --test test/*.test.js"
+    "eval": "node eval/run.js",
+    "bench": "tsx bench/run.js",
+    "bench:check": "tsx bench/run.js --check",
+    "bench:write": "tsx bench/run.js --write",
+    "eval:check": "node eval/run.js --check && node eval/run.js --provider discovery --baseline eval/baseline.discovery.json --check",
+    "test": "node --test test/*.test.js test/characterisation/*.test.js test/ipc/*.test.js test/graphql/*.test.js test/ai/*.test.js test/chat/*.test.js test/ingest/*.test.js test/sample/*.test.js test/run/*.test.js test/auth/*.test.js test/script/*.test.js test/protocols/*.test.js test/streams/*.test.js test/grpc/*.test.js test/workspace/*.test.js test/session/*.test.js test/help/*.test.js test/profiles/*.test.js test/mcp/*.test.js test/cli/*.test.js test/ci/*.test.js test/readiness/*.test.js test/commands/*.test.js test/window/*.test.js test/keyboardMap.test.js test/rulePacks/*.test.js test/discovery/*.test.js test/eval/*.test.js",
+    "e2e": "npm run build && playwright test --config e2e/playwright.config.ts",
+    "e2e:update": "npm run build && playwright test --config e2e/playwright.config.ts --update-snapshots",
+    "e2e:bg": "REQZEN_E2E_HIDDEN=1 playwright test --config e2e/playwright.config.ts",
+    "test:ui": "tsx --test ui/src/lib/*.test.ts ui/src/lib/graphql/*.test.ts ui/src/constants/*.test.ts ui/src/api/*.test.ts ui/src/components/*.test.ts ui/src/components/Icon/*.test.ts ui/src/components/ConfirmDialog/*.test.ts ui/src/components/ContextMenu/*.test.ts ui/src/state/*.test.ts ui/src/styles/*.test.ts ui/src/settings/*.test.ts ui/src/screens/Chat/*.test.ts ui/src/screens/Home/*.test.ts ui/src/screens/Agents/*.test.ts ui/src/screens/Readiness/*.test.ts ui/src/screens/Settings/*.test.ts ui/src/screens/RequestBuilder/stream/*.test.ts ui/src/help/*.test.ts ui/src/profiles/*.test.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "^1.56.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
@@ -40,6 +51,7 @@
     "electron-builder": "^26.18.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "tsx": "^4.20.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
   },
@@ -47,5 +59,8 @@
     "minimatch": "^11.0.1",
     "tar": "8.0.2"
   },
-  "productName": "Reqzen"
+  "productName": "Reqzen",
+  "bin": {
+    "reqzen": "cli/index.js"
+  }
 }

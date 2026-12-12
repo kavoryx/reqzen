@@ -1,0 +1,37 @@
+{
+  "command": "run",
+  "environment": {
+    "name": "Local",
+    "production": false
+  },
+  "flow": {
+    "name": "read item"
+  },
+  "iterations": [
+    {
+      "index": 1,
+      "status": "passed",
+      "steps": [
+        {
+          "durationMs": 0,
+          "id": "s1",
+          "message": "",
+          "method": "GET",
+          "operationId": "b02db3bb-3a6c-9198-50df-b4716441680c",
+          "outcome": "passed",
+          "path": "/shop/v1/items/{itemId}",
+          "status": 200
+        }
+      ],
+      "values": {}
+    }
+  ],
+  "summary": {
+    "blocked": 0,
+    "durationMs": 0,
+    "failed": 0,
+    "passed": 1,
+    "skipped": 0,
+    "total": 1
+  }
+}

@@ -1,0 +1,484 @@
+{
+  "name": "shop",
+  "note": "Synthetic fixture catalog for the AI evaluation harness. No real services or data.",
+  "operations": [
+    {
+      "operationId": "shop.items.list",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/items",
+      "summary": "List items",
+      "params": [],
+      "responseFields": [
+        "id",
+        "name",
+        "price",
+        "categoryId"
+      ],
+      "returns": "list",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.items.get",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/items/{itemId}",
+      "summary": "Get one item by id",
+      "params": [
+        {
+          "name": "itemId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "name",
+        "price",
+        "categoryId"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.items.create",
+      "protocol": "rest",
+      "method": "POST",
+      "path": "/items",
+      "summary": "Create an item",
+      "params": [
+        {
+          "name": "name",
+          "in": "body",
+          "required": true
+        },
+        {
+          "name": "price",
+          "in": "body",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.items.update",
+      "protocol": "rest",
+      "method": "PUT",
+      "path": "/items/{itemId}",
+      "summary": "Update an item, for example its price",
+      "params": [
+        {
+          "name": "itemId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "price",
+          "in": "body",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "price"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.items.delete",
+      "protocol": "rest",
+      "method": "DELETE",
+      "path": "/items/{itemId}",
+      "summary": "Delete an item",
+      "params": [
+        {
+          "name": "itemId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [],
+      "returns": "object",
+      "destructive": true,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.categories.list",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/categories",
+      "summary": "List categories",
+      "params": [],
+      "responseFields": [
+        "id",
+        "name"
+      ],
+      "returns": "list",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.categories.addItem",
+      "protocol": "rest",
+      "method": "POST",
+      "path": "/categories/{categoryId}/items",
+      "summary": "Add an item to a category",
+      "params": [
+        {
+          "name": "categoryId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "itemId",
+          "in": "body",
+          "required": true
+        }
+      ],
+      "responseFields": [],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.customers.list",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/customers",
+      "summary": "List customers",
+      "params": [],
+      "responseFields": [
+        "id",
+        "name",
+        "email"
+      ],
+      "returns": "list",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.customers.get",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/customers/{customerId}",
+      "summary": "Get one customer by id",
+      "params": [
+        {
+          "name": "customerId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "name",
+        "email"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.customers.create",
+      "protocol": "rest",
+      "method": "POST",
+      "path": "/customers",
+      "summary": "Create a customer",
+      "params": [
+        {
+          "name": "name",
+          "in": "body",
+          "required": true
+        },
+        {
+          "name": "email",
+          "in": "body",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.customers.delete",
+      "protocol": "rest",
+      "method": "DELETE",
+      "path": "/customers/{customerId}",
+      "summary": "Delete a customer",
+      "params": [
+        {
+          "name": "customerId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [],
+      "returns": "object",
+      "destructive": true,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.orders.list",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/orders",
+      "summary": "List orders",
+      "params": [],
+      "responseFields": [
+        "id",
+        "status",
+        "customerId"
+      ],
+      "returns": "list",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.orders.listByCustomer",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/customers/{customerId}/orders",
+      "summary": "List the orders of a customer",
+      "params": [
+        {
+          "name": "customerId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "status"
+      ],
+      "returns": "list",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.orders.get",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/orders/{orderId}",
+      "summary": "Get one order by id",
+      "params": [
+        {
+          "name": "orderId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "status",
+        "total"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.orders.create",
+      "protocol": "rest",
+      "method": "POST",
+      "path": "/orders",
+      "summary": "Create an order for a customer",
+      "params": [
+        {
+          "name": "customerId",
+          "in": "body",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.orders.cancel",
+      "protocol": "rest",
+      "method": "POST",
+      "path": "/orders/{orderId}/cancel",
+      "summary": "Cancel an order",
+      "params": [
+        {
+          "name": "orderId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "status"
+      ],
+      "returns": "object",
+      "destructive": true,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.orders.delete",
+      "protocol": "rest",
+      "method": "DELETE",
+      "path": "/orders/{orderId}",
+      "summary": "Delete an order",
+      "params": [
+        {
+          "name": "orderId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [],
+      "returns": "object",
+      "destructive": true,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.payments.get",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/payments/{paymentId}",
+      "summary": "Get the status of a payment",
+      "params": [
+        {
+          "name": "paymentId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "status",
+        "amount"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.payments.create",
+      "protocol": "rest",
+      "method": "POST",
+      "path": "/payments",
+      "summary": "Pay for an order",
+      "params": [
+        {
+          "name": "orderId",
+          "in": "body",
+          "required": true
+        },
+        {
+          "name": "amount",
+          "in": "body",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.payments.refund",
+      "protocol": "rest",
+      "method": "POST",
+      "path": "/payments/{paymentId}/refunds",
+      "summary": "Refund a payment",
+      "params": [
+        {
+          "name": "paymentId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id"
+      ],
+      "returns": "object",
+      "destructive": true,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.shipments.listByOrder",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/orders/{orderId}/shipments",
+      "summary": "List the shipments of an order",
+      "params": [
+        {
+          "name": "orderId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "carrier",
+        "status"
+      ],
+      "returns": "list",
+      "destructive": false,
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.gql.query.itemsByCategory",
+      "protocol": "graphql",
+      "method": "POST",
+      "path": "/graphql",
+      "summary": "Items in a category (GraphQL query itemsByCategory)",
+      "params": [
+        {
+          "name": "categoryId",
+          "in": "argument",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "name"
+      ],
+      "returns": "list",
+      "destructive": false,
+      "operationType": "query",
+      "serviceId": "shop-service"
+    },
+    {
+      "operationId": "shop.gql.mutation.createOrder",
+      "protocol": "graphql",
+      "method": "POST",
+      "path": "/graphql",
+      "summary": "Create an order (GraphQL mutation createOrder)",
+      "params": [
+        {
+          "name": "customerId",
+          "in": "argument",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "operationType": "mutation",
+      "serviceId": "shop-service"
+    }
+  ]
+}

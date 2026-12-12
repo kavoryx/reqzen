@@ -1,0 +1,26 @@
+{
+  "array": {
+    "error": "The configured response property must be a scalar value."
+  },
+  "count": {
+    "value": "3"
+  },
+  "id": {
+    "value": "item-1"
+  },
+  "missing": {
+    "error": "The configured response property was not found."
+  },
+  "notJson": {
+    "error": "The response is not valid JSON."
+  },
+  "object": {
+    "error": "The configured response property must be a scalar value."
+  },
+  "ok": {
+    "value": "true"
+  },
+  "redacted": {
+    "error": "The response value is empty, redacted, or too large for a variable."
+  }
+}

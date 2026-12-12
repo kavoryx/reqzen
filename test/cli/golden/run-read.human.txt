@@ -1,0 +1,6 @@
+Flow: read item
+Environment: Local
+
+  PASS  s1  GET /shop/v1/items/{itemId}  200  0ms
+
+1 passed, 0 failed, 0 blocked, 0 skipped in 0ms.

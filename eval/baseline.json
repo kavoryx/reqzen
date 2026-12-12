@@ -1,0 +1,13 @@
+{
+  "provider": "stub",
+  "model": "",
+  "maxDrop": 0.02,
+  "cases": 41,
+  "values": {
+    "top1": 0.9722,
+    "top3": 1,
+    "planOrder": 0.7778,
+    "bindingF1": 0.8571,
+    "refusal": 1
+  }
+}

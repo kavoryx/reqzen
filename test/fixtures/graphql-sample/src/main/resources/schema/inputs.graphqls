@@ -1,0 +1,20 @@
+extend type Query {
+  "Single customer lookup"
+  customer(id: ID!): Customer
+}
+
+enum Direction {
+  ASC
+  DESC
+}
+
+enum OrderStatus {
+  OPEN
+  SHIPPED @deprecated(reason: "Use FULFILLED")
+  FULFILLED
+}
+
+input Sort {
+  field: String!
+  direction: Direction = ASC
+}

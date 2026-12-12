@@ -1,0 +1,130 @@
+{
+  "manifest": {
+    "id": "micronaut-java",
+    "version": "1.0.0",
+    "name": "Micronaut (Java)",
+    "author": "Example Author",
+    "description": "Finds HTTP endpoints written with Micronaut annotations (@Controller, @Get, @Post and friends).",
+    "frameworks": [
+      "Micronaut"
+    ]
+  },
+  "rules": [
+    {
+      "name": "Micronaut (Java)",
+      "fileExtensions": [
+        ".java"
+      ],
+      "skipFilePattern": "Test\\.java$",
+      "skipPathPattern": "(^|/)(src/test|test|tests)/",
+      "classMarkers": [
+        "Controller"
+      ],
+      "basePathAnnotation": "Controller",
+      "mappings": [
+        {
+          "annotation": "Get",
+          "method": "GET"
+        },
+        {
+          "annotation": "Post",
+          "method": "POST"
+        },
+        {
+          "annotation": "Put",
+          "method": "PUT"
+        },
+        {
+          "annotation": "Delete",
+          "method": "DELETE"
+        },
+        {
+          "annotation": "Patch",
+          "method": "PATCH"
+        }
+      ],
+      "defaultMethod": "GET",
+      "methodArgument": null,
+      "pathArguments": [
+        "value",
+        "uri"
+      ],
+      "pathParamStyle": "braces",
+      "parameters": [
+        {
+          "annotation": "PathVariable",
+          "in": "path",
+          "requiredArgument": null,
+          "requiredDefault": true
+        },
+        {
+          "annotation": "QueryValue",
+          "in": "query",
+          "requiredArgument": null,
+          "requiredDefault": false
+        },
+        {
+          "annotation": "Header",
+          "in": "header",
+          "requiredArgument": null,
+          "requiredDefault": false
+        },
+        {
+          "annotation": "Body",
+          "in": "body",
+          "requiredArgument": null,
+          "requiredDefault": true
+        }
+      ],
+      "deprecatedMarkers": [
+        "Deprecated"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "fixture": "orders",
+      "expectedOperations": [
+        {
+          "method": "GET",
+          "path": "/orders"
+        },
+        {
+          "method": "GET",
+          "path": "/orders/{orderId}"
+        },
+        {
+          "method": "POST",
+          "path": "/orders/{orderId}/cancel"
+        }
+      ]
+    },
+    {
+      "fixture": "items",
+      "expectedOperations": [
+        {
+          "method": "GET",
+          "path": "/items/{itemId}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/items/{itemId}"
+        }
+      ]
+    }
+  ],
+  "fixtures": {
+    "orders": {
+      "service": "orders",
+      "files": {
+        "src/main/java/acme/orders/OrdersController.java": "package acme.orders;\n\n@Controller(\"/orders\")\npublic class OrdersController {\n    @Get\n    public List<Order> list(@QueryValue String status) { return null; }\n\n    @Get(\"/{orderId}\")\n    public Order get(@PathVariable String orderId) { return null; }\n\n    @Post(\"/{orderId}/cancel\")\n    public void cancel(@PathVariable String orderId, @Body CancelRequest request) { }\n}\n"
+      }
+    },
+    "items": {
+      "service": "items",
+      "files": {
+        "src/main/java/acme/items/ItemsController.java": "package acme.items;\n\n@Controller(\"/items\")\npublic class ItemsController {\n    @Get(\"/{itemId}\")\n    public Item get(@PathVariable String itemId) { return null; }\n\n    @Delete(\"/{itemId}\")\n    public void remove(@PathVariable String itemId) { }\n}\n"
+      }
+    }
+  }
+}

@@ -1,0 +1,147 @@
+{
+  "kind": "graphql",
+  "name": "Spring for GraphQL",
+  "schema": {
+    "fileExtensions": [
+      ".graphqls",
+      ".graphql",
+      ".gqls"
+    ],
+    "includePaths": [
+      "src/main/resources/graphql/**",
+      "src/main/resources/**"
+    ],
+    "skipPathPattern": "(^|/)(src/test|test|tests|target|build)/",
+    "rootTypes": {
+      "query": "Query",
+      "mutation": "Mutation",
+      "subscription": "Subscription"
+    },
+    "honourExtendType": true,
+    "descriptionSources": [
+      "blockString",
+      "hashComment"
+    ],
+    "internalMarkers": [
+      {
+        "commentPattern": "(?i)(internal|service-to-service|do not wire this query into any ui)",
+        "visibility": "INTERNAL"
+      }
+    ]
+  },
+  "resolvers": {
+    "fileExtensions": [
+      ".java",
+      ".kt"
+    ],
+    "skipFilePattern": "(Test|IT)\\.(java|kt)$",
+    "classMarkers": [
+      "Controller",
+      "RestController"
+    ],
+    "operations": [
+      {
+        "annotation": "QueryMapping",
+        "type": "query",
+        "fieldArgument": "name",
+        "fieldFallback": "methodName"
+      },
+      {
+        "annotation": "MutationMapping",
+        "type": "mutation",
+        "fieldArgument": "name",
+        "fieldFallback": "methodName"
+      },
+      {
+        "annotation": "SubscriptionMapping",
+        "type": "subscription",
+        "fieldArgument": "name",
+        "fieldFallback": "methodName"
+      }
+    ],
+    "fieldFetchers": [
+      {
+        "annotation": "SchemaMapping",
+        "parentTypeArgument": "typeName",
+        "fieldArgument": "field",
+        "fieldFallback": "methodName"
+      },
+      {
+        "annotation": "BatchMapping",
+        "parentTypeArgument": "typeName",
+        "fieldArgument": "field",
+        "fieldFallback": "methodName"
+      }
+    ],
+    "argumentAnnotations": [
+      {
+        "annotation": "Argument",
+        "nameArgument": "name",
+        "nameFallback": "parameterName"
+      }
+    ],
+    "nullabilityAnnotations": {
+      "required": [
+        "NonNull",
+        "NotNull"
+      ],
+      "optional": [
+        "Nullable"
+      ]
+    },
+    "permissions": [
+      {
+        "annotation": "PreAuthorize",
+        "valuePatterns": [
+          "hasPermission\\('([^']+)'\\)",
+          "hasAuthority\\('([^']+)'\\)",
+          "hasRole\\('([^']+)'\\)"
+        ],
+        "dynamicPatterns": [
+          "hasComputedPermission\\(\\)"
+        ]
+      }
+    ],
+    "dataLoaderMarkers": [
+      "BatchMapping"
+    ],
+    "deprecatedMarkers": [
+      "Deprecated"
+    ],
+    "visibilityMarkers": [
+      {
+        "annotation": "Hidden",
+        "visibility": "HIDDEN"
+      }
+    ],
+    "docSources": [
+      "javadoc"
+    ]
+  },
+  "endpoint": {
+    "defaultPath": "/graphql",
+    "propertyKeys": [
+      "spring.graphql.http.path",
+      "dgs.graphql.path"
+    ],
+    "propertyFiles": [
+      "application.yml",
+      "application.yaml",
+      "application.properties",
+      "application-*.yml"
+    ],
+    "tryTrailingSlash": true
+  },
+  "transport": {
+    "method": "POST",
+    "contentType": "application/json",
+    "bodyShape": "{query,variables,operationName}"
+  },
+  "selection": {
+    "defaultDepth": 2,
+    "autoUnwrap": [
+      "content"
+    ],
+    "maxFields": 200
+  }
+}

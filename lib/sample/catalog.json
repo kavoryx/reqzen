@@ -1,0 +1,1395 @@
+{
+  "format": "api-explorer-snapshot",
+  "formatVersion": 1,
+  "exportedAt": "2026-01-01T00:00:00.000Z",
+  "exportedBy": "Reqzen sample workspace",
+  "services": [
+    {
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "name": "shop-service",
+      "contextPath": "",
+      "graphqlSchema": {
+        "types": {
+          "String": {
+            "kind": "scalar"
+          },
+          "Int": {
+            "kind": "scalar"
+          },
+          "ID": {
+            "kind": "scalar"
+          },
+          "ItemPage": {
+            "kind": "object",
+            "fields": [
+              {
+                "name": "items",
+                "type": "Item",
+                "typeRef": "[Item!]!",
+                "list": true,
+                "nonNull": true
+              },
+              {
+                "name": "page",
+                "type": "Int",
+                "typeRef": "Int",
+                "list": false,
+                "nonNull": false
+              },
+              {
+                "name": "total",
+                "type": "Int",
+                "typeRef": "Int",
+                "list": false,
+                "nonNull": false
+              }
+            ]
+          },
+          "Float": {
+            "kind": "scalar"
+          },
+          "Item": {
+            "kind": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "ID",
+                "typeRef": "ID!",
+                "list": false,
+                "nonNull": true
+              },
+              {
+                "name": "name",
+                "type": "String",
+                "typeRef": "String!",
+                "list": false,
+                "nonNull": true
+              },
+              {
+                "name": "category",
+                "type": "String",
+                "typeRef": "String",
+                "list": false,
+                "nonNull": false
+              },
+              {
+                "name": "price",
+                "type": "Float",
+                "typeRef": "Float",
+                "list": false,
+                "nonNull": false
+              }
+            ]
+          },
+          "OrderPage": {
+            "kind": "object",
+            "fields": [
+              {
+                "name": "orders",
+                "type": "Order",
+                "typeRef": "[Order!]!",
+                "list": true,
+                "nonNull": true
+              },
+              {
+                "name": "page",
+                "type": "Int",
+                "typeRef": "Int",
+                "list": false,
+                "nonNull": false
+              },
+              {
+                "name": "total",
+                "type": "Int",
+                "typeRef": "Int",
+                "list": false,
+                "nonNull": false
+              }
+            ]
+          },
+          "OrderStatus": {
+            "kind": "enum",
+            "values": [
+              "OPEN",
+              "CANCELLED",
+              "SHIPPED"
+            ]
+          },
+          "Order": {
+            "kind": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "ID",
+                "typeRef": "ID!",
+                "list": false,
+                "nonNull": true
+              },
+              {
+                "name": "item",
+                "type": "Item",
+                "typeRef": "Item",
+                "list": false,
+                "nonNull": false
+              },
+              {
+                "name": "status",
+                "type": "OrderStatus",
+                "typeRef": "OrderStatus!",
+                "list": false,
+                "nonNull": true
+              },
+              {
+                "name": "quantity",
+                "type": "Int",
+                "typeRef": "Int",
+                "list": false,
+                "nonNull": false
+              }
+            ]
+          },
+          "OrderInput": {
+            "kind": "input",
+            "fields": [
+              {
+                "name": "itemId",
+                "type": "ID",
+                "typeRef": "ID!",
+                "list": false,
+                "nonNull": true
+              },
+              {
+                "name": "quantity",
+                "type": "Int",
+                "typeRef": "Int",
+                "list": false,
+                "nonNull": false,
+                "default": "1"
+              }
+            ]
+          }
+        },
+        "rootTypes": {
+          "query": "Query",
+          "mutation": "Mutation",
+          "subscription": "Subscription"
+        },
+        "truncated": false
+      }
+    }
+  ],
+  "environments": [],
+  "serviceOverrides": [],
+  "operations": [
+    {
+      "operationId": "2def944d-68fc-cc62-e2bc-d8455d01f7b0",
+      "revisionId": "ecadcf47-7334-4678-22b5-a02943692249",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "contractVersion": "",
+      "httpMethod": "GET",
+      "pathTemplate": "/health",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "Reports that the sample service is running.",
+      "description": "Reports that the sample service is running.",
+      "definition": {
+        "path": "/health",
+        "method": "GET",
+        "servers": [],
+        "operation": {
+          "operationId": "health",
+          "summary": "Reports that the sample service is running.",
+          "description": "Reports that the sample service is running.",
+          "tags": [
+            "HealthController"
+          ],
+          "parameters": [],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [],
+        "x-apiexplorer": {
+          "origin": "SOURCE_CONTROLLER",
+          "visibilitySource": "none",
+          "rules": "Spring MVC (Java)",
+          "source": "src/main/java/sample/web/HealthController.java",
+          "controller": "HealthController",
+          "method": "health",
+          "returnType": "HealthDto",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "94092b3d-0139-e1ca-afb7-5d789942d287",
+      "revisionId": "ff929767-8e9f-4025-18ff-0a77c6ceeba7",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "contractVersion": "",
+      "httpMethod": "GET",
+      "pathTemplate": "/shop/v1/items",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "Lists items, newest first. Filter with category or page through the result.",
+      "description": "Lists items, newest first. Filter with category or page through the result.",
+      "definition": {
+        "path": "/shop/v1/items",
+        "method": "GET",
+        "servers": [],
+        "operation": {
+          "operationId": "list",
+          "summary": "Lists items, newest first. Filter with category or page through the result.",
+          "description": "Lists items, newest first. Filter with category or page through the result.",
+          "tags": [
+            "ItemController"
+          ],
+          "parameters": [
+            {
+              "name": "category",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "0",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [],
+        "x-apiexplorer": {
+          "origin": "SOURCE_CONTROLLER",
+          "visibilitySource": "none",
+          "rules": "Spring MVC (Java)",
+          "source": "src/main/java/sample/web/ItemController.java",
+          "controller": "ItemController",
+          "method": "list",
+          "returnType": "ItemPage",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "6efd68d5-fd27-21ad-c85f-1ac771509b76",
+      "revisionId": "9d5b03b4-022a-dbc3-8416-05e4fe4b73af",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "contractVersion": "",
+      "httpMethod": "GET",
+      "pathTemplate": "/shop/v1/items/{itemId}",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "Returns one item by id.",
+      "description": "Returns one item by id.",
+      "definition": {
+        "path": "/shop/v1/items/{itemId}",
+        "method": "GET",
+        "servers": [],
+        "operation": {
+          "operationId": "get",
+          "summary": "Returns one item by id.",
+          "description": "Returns one item by id.",
+          "tags": [
+            "ItemController"
+          ],
+          "parameters": [
+            {
+              "name": "itemId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-apiexplorer": {
+          "origin": "SOURCE_CONTROLLER",
+          "visibilitySource": "none",
+          "rules": "Spring MVC (Java)",
+          "source": "src/main/java/sample/web/ItemController.java",
+          "controller": "ItemController",
+          "method": "get",
+          "returnType": "ItemDto",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "006dcc6d-5097-7651-ed8d-69513e2ce9dd",
+      "revisionId": "8c45f4a2-c17b-6dff-c7cb-ecc6033ae65c",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "contractVersion": "",
+      "httpMethod": "POST",
+      "pathTemplate": "/shop/v1/items",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": false,
+      "summary": "Creates an item.",
+      "description": "Creates an item.",
+      "definition": {
+        "path": "/shop/v1/items",
+        "method": "POST",
+        "servers": [],
+        "operation": {
+          "operationId": "create",
+          "summary": "Creates an item.",
+          "description": "Creates an item.",
+          "tags": [
+            "ItemController"
+          ],
+          "parameters": [],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "x-source-type": "ItemCreate"
+                }
+              }
+            }
+          }
+        },
+        "pathParameters": [],
+        "x-apiexplorer": {
+          "origin": "SOURCE_CONTROLLER",
+          "visibilitySource": "none",
+          "rules": "Spring MVC (Java)",
+          "source": "src/main/java/sample/web/ItemController.java",
+          "controller": "ItemController",
+          "method": "create",
+          "returnType": "ItemDto",
+          "schemaComplete": false,
+          "unresolvedTypes": [
+            "ItemCreate"
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "e20ff9ca-9551-963b-fb83-097b23a8c4ef",
+      "revisionId": "74492aeb-f986-82ed-5c9b-ccecf70fab91",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "contractVersion": "",
+      "httpMethod": "DELETE",
+      "pathTemplate": "/shop/v1/items/{itemId}",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "Removes an item.",
+      "description": "Removes an item.",
+      "definition": {
+        "path": "/shop/v1/items/{itemId}",
+        "method": "DELETE",
+        "servers": [],
+        "operation": {
+          "operationId": "remove",
+          "summary": "Removes an item.",
+          "description": "Removes an item.",
+          "tags": [
+            "ItemController"
+          ],
+          "parameters": [
+            {
+              "name": "itemId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-apiexplorer": {
+          "origin": "SOURCE_CONTROLLER",
+          "visibilitySource": "none",
+          "rules": "Spring MVC (Java)",
+          "source": "src/main/java/sample/web/ItemController.java",
+          "controller": "ItemController",
+          "method": "remove",
+          "returnType": "void",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "df343a5b-c1b7-9b27-712d-c166659b3d23",
+      "revisionId": "71ba49bd-9087-b1df-74dc-9a62e0561342",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "contractVersion": "",
+      "httpMethod": "GET",
+      "pathTemplate": "/shop/v1/orders",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "Lists orders. Filter by status.",
+      "description": "Lists orders. Filter by status.",
+      "definition": {
+        "path": "/shop/v1/orders",
+        "method": "GET",
+        "servers": [],
+        "operation": {
+          "operationId": "list",
+          "summary": "Lists orders. Filter by status.",
+          "description": "Lists orders. Filter by status.",
+          "tags": [
+            "OrderController"
+          ],
+          "parameters": [
+            {
+              "name": "status",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "0",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [],
+        "x-apiexplorer": {
+          "origin": "SOURCE_CONTROLLER",
+          "visibilitySource": "none",
+          "rules": "Spring MVC (Java)",
+          "source": "src/main/java/sample/web/OrderController.java",
+          "controller": "OrderController",
+          "method": "list",
+          "returnType": "OrderPage",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "2f61b213-a84e-db2d-90b8-79f75f58eace",
+      "revisionId": "620e0f39-4eeb-aa51-f7a2-466be753e1b2",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "contractVersion": "",
+      "httpMethod": "GET",
+      "pathTemplate": "/shop/v1/orders/{orderId}",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "Returns one order by id.",
+      "description": "Returns one order by id.",
+      "definition": {
+        "path": "/shop/v1/orders/{orderId}",
+        "method": "GET",
+        "servers": [],
+        "operation": {
+          "operationId": "get",
+          "summary": "Returns one order by id.",
+          "description": "Returns one order by id.",
+          "tags": [
+            "OrderController"
+          ],
+          "parameters": [
+            {
+              "name": "orderId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-apiexplorer": {
+          "origin": "SOURCE_CONTROLLER",
+          "visibilitySource": "none",
+          "rules": "Spring MVC (Java)",
+          "source": "src/main/java/sample/web/OrderController.java",
+          "controller": "OrderController",
+          "method": "get",
+          "returnType": "OrderDto",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "4261b917-6aa4-86cb-22e9-a3000cb0f8c3",
+      "revisionId": "5b601ce5-2410-a289-5e4f-6a114923bd95",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "contractVersion": "",
+      "httpMethod": "POST",
+      "pathTemplate": "/shop/v1/orders",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": false,
+      "summary": "Places an order for an item.",
+      "description": "Places an order for an item.",
+      "definition": {
+        "path": "/shop/v1/orders",
+        "method": "POST",
+        "servers": [],
+        "operation": {
+          "operationId": "create",
+          "summary": "Places an order for an item.",
+          "description": "Places an order for an item.",
+          "tags": [
+            "OrderController"
+          ],
+          "parameters": [],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "x-source-type": "OrderCreate"
+                }
+              }
+            }
+          }
+        },
+        "pathParameters": [],
+        "x-apiexplorer": {
+          "origin": "SOURCE_CONTROLLER",
+          "visibilitySource": "none",
+          "rules": "Spring MVC (Java)",
+          "source": "src/main/java/sample/web/OrderController.java",
+          "controller": "OrderController",
+          "method": "create",
+          "returnType": "OrderDto",
+          "schemaComplete": false,
+          "unresolvedTypes": [
+            "OrderCreate"
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "5f5d6354-eee6-6f2f-8239-52807a19fed8",
+      "revisionId": "cfabca86-3a0b-4226-1302-eff90999bbed",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "contractVersion": "",
+      "httpMethod": "POST",
+      "pathTemplate": "/shop/v1/orders/{orderId}/cancel",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "Cancels an open order.",
+      "description": "Cancels an open order.",
+      "definition": {
+        "path": "/shop/v1/orders/{orderId}/cancel",
+        "method": "POST",
+        "servers": [],
+        "operation": {
+          "operationId": "cancel",
+          "summary": "Cancels an open order.",
+          "description": "Cancels an open order.",
+          "tags": [
+            "OrderController"
+          ],
+          "parameters": [
+            {
+              "name": "orderId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-apiexplorer": {
+          "origin": "SOURCE_CONTROLLER",
+          "visibilitySource": "none",
+          "rules": "Spring MVC (Java)",
+          "source": "src/main/java/sample/web/OrderController.java",
+          "controller": "OrderController",
+          "method": "cancel",
+          "returnType": "OrderDto",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.items",
+      "revisionId": "36cff0c5-91ad-b427-9308-9746e5771f8d",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "protocol": "graphql",
+      "operationType": "query",
+      "contractVersion": "",
+      "httpMethod": "POST",
+      "pathTemplate": "/graphql",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "List items, optionally by category.",
+      "description": "List items, optionally by category.",
+      "graphql": {
+        "field": "items",
+        "operationKey": "query.items",
+        "returnType": "ItemPage",
+        "returnTypeRef": "ItemPage",
+        "returnTypeShape": {
+          "list": false,
+          "nonNull": false
+        },
+        "arguments": [
+          {
+            "name": "category",
+            "type": "String",
+            "typeRef": "String",
+            "list": false,
+            "required": false,
+            "default": null,
+            "description": "",
+            "typeKind": "scalar"
+          },
+          {
+            "name": "page",
+            "type": "Int",
+            "typeRef": "Int",
+            "list": false,
+            "required": false,
+            "default": "0",
+            "description": "",
+            "typeKind": "scalar"
+          },
+          {
+            "name": "size",
+            "type": "Int",
+            "typeRef": "Int",
+            "list": false,
+            "required": false,
+            "default": "10",
+            "description": "",
+            "typeKind": "scalar"
+          }
+        ],
+        "permissions": [
+          "shop:read"
+        ],
+        "dynamicPermission": false,
+        "nestedFieldPermissions": [],
+        "paged": null,
+        "visibility": "",
+        "descriptionSource": "blockString",
+        "deprecationReason": "",
+        "source": {
+          "file": "src/main/java/sample/graphql/ShopFetchers.java",
+          "line": 6
+        },
+        "schemaSource": {
+          "file": "src/main/resources/schema/schema.graphqls",
+          "line": 4
+        },
+        "endpointSource": "application.yml",
+        "lints": []
+      },
+      "definition": {
+        "path": "/graphql",
+        "method": "POST",
+        "servers": [],
+        "operation": {
+          "operationId": "query.items",
+          "summary": "List items, optionally by category.",
+          "description": "List items, optionally by category.",
+          "tags": [
+            "query"
+          ],
+          "parameters": [
+            {
+              "name": "category",
+              "in": "variable",
+              "required": false,
+              "description": "",
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "page",
+              "in": "variable",
+              "required": false,
+              "description": "",
+              "schema": {
+                "type": "integer"
+              },
+              "default": "0"
+            },
+            {
+              "name": "size",
+              "in": "variable",
+              "required": false,
+              "description": "",
+              "schema": {
+                "type": "integer"
+              },
+              "default": "10"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [],
+        "x-apiexplorer": {
+          "origin": "SOURCE_GRAPHQL",
+          "visibilitySource": "none",
+          "rules": "Spring Boot GraphQL (Netflix DGS)",
+          "source": "src/main/java/sample/graphql/ShopFetchers.java",
+          "framework": "graphql",
+          "language": "java",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.item",
+      "revisionId": "ba4a27bf-ebdc-14b2-f7e1-e29c7ab36914",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "protocol": "graphql",
+      "operationType": "query",
+      "contractVersion": "",
+      "httpMethod": "POST",
+      "pathTemplate": "/graphql",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "One item by id.",
+      "description": "One item by id.",
+      "graphql": {
+        "field": "item",
+        "operationKey": "query.item",
+        "returnType": "Item",
+        "returnTypeRef": "Item",
+        "returnTypeShape": {
+          "list": false,
+          "nonNull": false
+        },
+        "arguments": [
+          {
+            "name": "id",
+            "type": "ID",
+            "typeRef": "ID!",
+            "list": false,
+            "required": true,
+            "default": null,
+            "description": "",
+            "typeKind": "scalar"
+          }
+        ],
+        "permissions": [
+          "shop:read"
+        ],
+        "dynamicPermission": false,
+        "nestedFieldPermissions": [],
+        "paged": null,
+        "visibility": "",
+        "descriptionSource": "blockString",
+        "deprecationReason": "",
+        "source": {
+          "file": "src/main/java/sample/graphql/ShopFetchers.java",
+          "line": 10
+        },
+        "schemaSource": {
+          "file": "src/main/resources/schema/schema.graphqls",
+          "line": 6
+        },
+        "endpointSource": "application.yml",
+        "lints": []
+      },
+      "definition": {
+        "path": "/graphql",
+        "method": "POST",
+        "servers": [],
+        "operation": {
+          "operationId": "query.item",
+          "summary": "One item by id.",
+          "description": "One item by id.",
+          "tags": [
+            "query"
+          ],
+          "parameters": [
+            {
+              "name": "id",
+              "in": "variable",
+              "required": true,
+              "description": "",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [],
+        "x-apiexplorer": {
+          "origin": "SOURCE_GRAPHQL",
+          "visibilitySource": "none",
+          "rules": "Spring Boot GraphQL (Netflix DGS)",
+          "source": "src/main/java/sample/graphql/ShopFetchers.java",
+          "framework": "graphql",
+          "language": "java",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.orders",
+      "revisionId": "c9655770-7469-7487-de18-4eae123890d3",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "protocol": "graphql",
+      "operationType": "query",
+      "contractVersion": "",
+      "httpMethod": "POST",
+      "pathTemplate": "/graphql",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "List orders, optionally by status.",
+      "description": "List orders, optionally by status.",
+      "graphql": {
+        "field": "orders",
+        "operationKey": "query.orders",
+        "returnType": "OrderPage",
+        "returnTypeRef": "OrderPage",
+        "returnTypeShape": {
+          "list": false,
+          "nonNull": false
+        },
+        "arguments": [
+          {
+            "name": "status",
+            "type": "OrderStatus",
+            "typeRef": "OrderStatus",
+            "list": false,
+            "required": false,
+            "default": null,
+            "description": "",
+            "typeKind": "enum",
+            "enumValues": [
+              "OPEN",
+              "CANCELLED",
+              "SHIPPED"
+            ]
+          },
+          {
+            "name": "page",
+            "type": "Int",
+            "typeRef": "Int",
+            "list": false,
+            "required": false,
+            "default": "0",
+            "description": "",
+            "typeKind": "scalar"
+          },
+          {
+            "name": "size",
+            "type": "Int",
+            "typeRef": "Int",
+            "list": false,
+            "required": false,
+            "default": "10",
+            "description": "",
+            "typeKind": "scalar"
+          }
+        ],
+        "permissions": [
+          "shop:read"
+        ],
+        "dynamicPermission": false,
+        "nestedFieldPermissions": [],
+        "paged": null,
+        "visibility": "",
+        "descriptionSource": "blockString",
+        "deprecationReason": "",
+        "source": {
+          "file": "src/main/java/sample/graphql/ShopFetchers.java",
+          "line": 14
+        },
+        "schemaSource": {
+          "file": "src/main/resources/schema/schema.graphqls",
+          "line": 8
+        },
+        "endpointSource": "application.yml",
+        "lints": []
+      },
+      "definition": {
+        "path": "/graphql",
+        "method": "POST",
+        "servers": [],
+        "operation": {
+          "operationId": "query.orders",
+          "summary": "List orders, optionally by status.",
+          "description": "List orders, optionally by status.",
+          "tags": [
+            "query"
+          ],
+          "parameters": [
+            {
+              "name": "status",
+              "in": "variable",
+              "required": false,
+              "description": "",
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "OPEN",
+                  "CANCELLED",
+                  "SHIPPED"
+                ]
+              }
+            },
+            {
+              "name": "page",
+              "in": "variable",
+              "required": false,
+              "description": "",
+              "schema": {
+                "type": "integer"
+              },
+              "default": "0"
+            },
+            {
+              "name": "size",
+              "in": "variable",
+              "required": false,
+              "description": "",
+              "schema": {
+                "type": "integer"
+              },
+              "default": "10"
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [],
+        "x-apiexplorer": {
+          "origin": "SOURCE_GRAPHQL",
+          "visibilitySource": "none",
+          "rules": "Spring Boot GraphQL (Netflix DGS)",
+          "source": "src/main/java/sample/graphql/ShopFetchers.java",
+          "framework": "graphql",
+          "language": "java",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.order",
+      "revisionId": "483f6d9a-f52b-7c9e-0e5b-cbdf04199700",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "protocol": "graphql",
+      "operationType": "query",
+      "contractVersion": "",
+      "httpMethod": "POST",
+      "pathTemplate": "/graphql",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "One order by id.",
+      "description": "One order by id.",
+      "graphql": {
+        "field": "order",
+        "operationKey": "query.order",
+        "returnType": "Order",
+        "returnTypeRef": "Order",
+        "returnTypeShape": {
+          "list": false,
+          "nonNull": false
+        },
+        "arguments": [
+          {
+            "name": "id",
+            "type": "ID",
+            "typeRef": "ID!",
+            "list": false,
+            "required": true,
+            "default": null,
+            "description": "",
+            "typeKind": "scalar"
+          }
+        ],
+        "permissions": [
+          "shop:read"
+        ],
+        "dynamicPermission": false,
+        "nestedFieldPermissions": [],
+        "paged": null,
+        "visibility": "",
+        "descriptionSource": "blockString",
+        "deprecationReason": "",
+        "source": {
+          "file": "src/main/java/sample/graphql/ShopFetchers.java",
+          "line": 18
+        },
+        "schemaSource": {
+          "file": "src/main/resources/schema/schema.graphqls",
+          "line": 10
+        },
+        "endpointSource": "application.yml",
+        "lints": []
+      },
+      "definition": {
+        "path": "/graphql",
+        "method": "POST",
+        "servers": [],
+        "operation": {
+          "operationId": "query.order",
+          "summary": "One order by id.",
+          "description": "One order by id.",
+          "tags": [
+            "query"
+          ],
+          "parameters": [
+            {
+              "name": "id",
+              "in": "variable",
+              "required": true,
+              "description": "",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [],
+        "x-apiexplorer": {
+          "origin": "SOURCE_GRAPHQL",
+          "visibilitySource": "none",
+          "rules": "Spring Boot GraphQL (Netflix DGS)",
+          "source": "src/main/java/sample/graphql/ShopFetchers.java",
+          "framework": "graphql",
+          "language": "java",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "e3e23859-5c58-7a54-17c7-c56cadd9b692.mutation.createOrder",
+      "revisionId": "0b6bfbf4-7781-d195-5d16-9b284130d39d",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "protocol": "graphql",
+      "operationType": "mutation",
+      "contractVersion": "",
+      "httpMethod": "POST",
+      "pathTemplate": "/graphql",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "Place an order for an item.",
+      "description": "Place an order for an item.",
+      "graphql": {
+        "field": "createOrder",
+        "operationKey": "mutation.createOrder",
+        "returnType": "Order",
+        "returnTypeRef": "Order",
+        "returnTypeShape": {
+          "list": false,
+          "nonNull": false
+        },
+        "arguments": [
+          {
+            "name": "input",
+            "type": "OrderInput",
+            "typeRef": "OrderInput!",
+            "list": false,
+            "required": true,
+            "default": null,
+            "description": "",
+            "typeKind": "input",
+            "inputType": "OrderInput"
+          }
+        ],
+        "permissions": [
+          "shop:write"
+        ],
+        "dynamicPermission": false,
+        "nestedFieldPermissions": [],
+        "paged": null,
+        "visibility": "",
+        "descriptionSource": "blockString",
+        "deprecationReason": "",
+        "source": {
+          "file": "src/main/java/sample/graphql/ShopFetchers.java",
+          "line": 22
+        },
+        "schemaSource": {
+          "file": "src/main/resources/schema/schema.graphqls",
+          "line": 15
+        },
+        "endpointSource": "application.yml",
+        "lints": []
+      },
+      "definition": {
+        "path": "/graphql",
+        "method": "POST",
+        "servers": [],
+        "operation": {
+          "operationId": "mutation.createOrder",
+          "summary": "Place an order for an item.",
+          "description": "Place an order for an item.",
+          "tags": [
+            "mutation"
+          ],
+          "parameters": [
+            {
+              "name": "input",
+              "in": "variable",
+              "required": true,
+              "description": "",
+              "schema": {
+                "type": "object"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [],
+        "x-apiexplorer": {
+          "origin": "SOURCE_GRAPHQL",
+          "visibilitySource": "none",
+          "rules": "Spring Boot GraphQL (Netflix DGS)",
+          "source": "src/main/java/sample/graphql/ShopFetchers.java",
+          "framework": "graphql",
+          "language": "java",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    },
+    {
+      "operationId": "e3e23859-5c58-7a54-17c7-c56cadd9b692.mutation.cancelOrder",
+      "revisionId": "c9d25418-a40c-8516-6a9e-edaa5edc57cf",
+      "serviceId": "e3e23859-5c58-7a54-17c7-c56cadd9b692",
+      "serviceName": "shop-service",
+      "protocol": "graphql",
+      "operationType": "mutation",
+      "contractVersion": "",
+      "httpMethod": "POST",
+      "pathTemplate": "/graphql",
+      "visibility": "PUBLIC",
+      "lifecycleStatus": "ACTIVE",
+      "schemaComplete": true,
+      "summary": "Cancel an open order.",
+      "description": "Cancel an open order.",
+      "graphql": {
+        "field": "cancelOrder",
+        "operationKey": "mutation.cancelOrder",
+        "returnType": "Order",
+        "returnTypeRef": "Order",
+        "returnTypeShape": {
+          "list": false,
+          "nonNull": false
+        },
+        "arguments": [
+          {
+            "name": "id",
+            "type": "ID",
+            "typeRef": "ID!",
+            "list": false,
+            "required": true,
+            "default": null,
+            "description": "",
+            "typeKind": "scalar"
+          }
+        ],
+        "permissions": [
+          "shop:write"
+        ],
+        "dynamicPermission": false,
+        "nestedFieldPermissions": [],
+        "paged": null,
+        "visibility": "",
+        "descriptionSource": "blockString",
+        "deprecationReason": "",
+        "source": {
+          "file": "src/main/java/sample/graphql/ShopFetchers.java",
+          "line": 26
+        },
+        "schemaSource": {
+          "file": "src/main/resources/schema/schema.graphqls",
+          "line": 17
+        },
+        "endpointSource": "application.yml",
+        "lints": []
+      },
+      "definition": {
+        "path": "/graphql",
+        "method": "POST",
+        "servers": [],
+        "operation": {
+          "operationId": "mutation.cancelOrder",
+          "summary": "Cancel an open order.",
+          "description": "Cancel an open order.",
+          "tags": [
+            "mutation"
+          ],
+          "parameters": [
+            {
+              "name": "id",
+              "in": "variable",
+              "required": true,
+              "description": "",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "OK"
+            }
+          }
+        },
+        "pathParameters": [],
+        "x-apiexplorer": {
+          "origin": "SOURCE_GRAPHQL",
+          "visibilitySource": "none",
+          "rules": "Spring Boot GraphQL (Netflix DGS)",
+          "source": "src/main/java/sample/graphql/ShopFetchers.java",
+          "framework": "graphql",
+          "language": "java",
+          "schemaComplete": true,
+          "unresolvedTypes": []
+        }
+      }
+    }
+  ]
+}

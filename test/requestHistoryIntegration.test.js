@@ -40,12 +40,12 @@ test('checked requests persist history and opt-in response mappings across resta
       ipcMain: { handle: (name, handler) => { handlers[name] = handler; }, on: () => {} },
       Menu: { buildFromTemplate: () => ({}), setApplicationMenu: () => {} },
       nativeTheme: { on: () => {}, shouldUseDarkColors: false },
-      session: { defaultSession: { webRequest: { onHeadersReceived: () => {} } } },
+      session: { defaultSession: { webRequest: { onHeadersReceived: () => {} }, setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } },
     };
     const originalLoad = Module._load;
     Module._load = function (request, ...args) {
       if (request === 'electron') return electron;
-      if (request === './lib/httpRun') return { ...http, send: async () => { sends += 1; return response; } };
+      if (/(^|\/)httpRun$/.test(request)) return { ...http, send: async () => { sends += 1; return response; } };
       return originalLoad.call(this, request, ...args);
     };
     try {

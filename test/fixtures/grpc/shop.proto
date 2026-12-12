@@ -1,0 +1,16 @@
+syntax = "proto3";
+package demo.v1;
+
+message Item { string id = 1; string name = 2; int64 count = 3; repeated string tags = 4; }
+message GetRequest { string id = 1; }
+message Summary { int32 received = 1; string names = 2; }
+
+service Shop {
+  rpc GetItem (GetRequest) returns (Item);
+  rpc ListItems (GetRequest) returns (stream Item);
+  rpc PutItems (stream Item) returns (Summary);
+  rpc Chat (stream Item) returns (stream Item);
+  rpc SlowCall (GetRequest) returns (Item);
+  rpc BigItems (GetRequest) returns (stream Item);
+  rpc DeleteItem (GetRequest) returns (Item);
+}

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Plain HTTP and invalid-certificate options per environment; atomic, backed-up storage with recovery; `main.js` split into IPC registrars.
+- One operation identity for REST and GraphQL; one result classifier (success, partial, failed, blocked, network error).
+- Single redaction path for every model call; window guards (no new windows, confirmed external links, no permission prompts).
+- Safe regular expressions and scans in a cancellable worker; validation of every IPC payload.
+- Credentials moved to the operating system's secure storage; local redacted log, error catalogue and feature flags.
+- Proxy support, extra certificate authorities and client certificates, with specific TLS error guidance.
+
 ## 0.3.0
 
 - Add accessible, persistent environment drag-and-drop ordering.

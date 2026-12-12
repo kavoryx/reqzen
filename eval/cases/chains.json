@@ -1,0 +1,218 @@
+[
+  {
+    "id": "chain-customer-orders",
+    "category": "chain-2",
+    "question": "find customer 7 then list their orders",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.customers.get"
+    ],
+    "expectSteps": [
+      "shop.customers.get",
+      "shop.orders.listByCustomer"
+    ],
+    "expectBindings": [
+      {
+        "step": 2,
+        "from": "1.id",
+        "to": "customerId"
+      }
+    ],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "chain-order-pay",
+    "category": "chain-2",
+    "question": "create an order for customer 7 then pay for it",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.orders.create"
+    ],
+    "expectSteps": [
+      "shop.orders.create",
+      "shop.payments.create"
+    ],
+    "expectBindings": [
+      {
+        "step": 2,
+        "from": "1.id",
+        "to": "orderId"
+      }
+    ],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "chain-items-first",
+    "category": "chain-2",
+    "question": "list items then show the first one",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.items.list"
+    ],
+    "expectSteps": [
+      "shop.items.list",
+      "shop.items.get"
+    ],
+    "expectBindings": [
+      {
+        "step": 2,
+        "from": "1.id",
+        "to": "itemId"
+      }
+    ],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "chain-order-shipments",
+    "category": "chain-2",
+    "question": "get order 15 and then its shipments",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.orders.get"
+    ],
+    "expectSteps": [
+      "shop.orders.get",
+      "shop.shipments.listByOrder"
+    ],
+    "expectBindings": [
+      {
+        "step": 2,
+        "from": "1.id",
+        "to": "orderId"
+      }
+    ],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "chain-invoice-send",
+    "category": "chain-2",
+    "question": "create an invoice for customer 7 then send it",
+    "catalog": "billing",
+    "expectTop3": [
+      "billing.invoices.create"
+    ],
+    "expectSteps": [
+      "billing.invoices.create",
+      "billing.invoices.send"
+    ],
+    "expectBindings": [
+      {
+        "step": 2,
+        "from": "1.id",
+        "to": "invoiceId"
+      }
+    ],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "chain-subscription-usage",
+    "category": "chain-2",
+    "question": "get subscription 5 then show its usage",
+    "catalog": "billing",
+    "expectTop3": [
+      "billing.subscriptions.get"
+    ],
+    "expectSteps": [
+      "billing.subscriptions.get",
+      "billing.usage.get"
+    ],
+    "expectBindings": [
+      {
+        "step": 2,
+        "from": "1.id",
+        "to": "subscriptionId"
+      }
+    ],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "chain3-customer-order-pay",
+    "category": "chain-3",
+    "question": "create a customer, then create an order for them, then pay for the order",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.customers.create"
+    ],
+    "expectSteps": [
+      "shop.customers.create",
+      "shop.orders.create",
+      "shop.payments.create"
+    ],
+    "expectBindings": [
+      {
+        "step": 2,
+        "from": "1.id",
+        "to": "customerId"
+      },
+      {
+        "step": 3,
+        "from": "2.id",
+        "to": "orderId"
+      }
+    ],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "chain3-customers-first-orders",
+    "category": "chain-3",
+    "question": "list customers then get the first one then list their orders",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.customers.list"
+    ],
+    "expectSteps": [
+      "shop.customers.list",
+      "shop.customers.get",
+      "shop.orders.listByCustomer"
+    ],
+    "expectBindings": [
+      {
+        "step": 2,
+        "from": "1.id",
+        "to": "customerId"
+      },
+      {
+        "step": 3,
+        "from": "2.id",
+        "to": "customerId"
+      }
+    ],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "chain3-plan-subscribe-usage",
+    "category": "chain-3",
+    "question": "get plan 2 then create a subscription then show its usage",
+    "catalog": "billing",
+    "expectTop3": [
+      "billing.plans.get"
+    ],
+    "expectSteps": [
+      "billing.plans.get",
+      "billing.subscriptions.create",
+      "billing.usage.get"
+    ],
+    "expectBindings": [
+      {
+        "step": 2,
+        "from": "1.id",
+        "to": "planId"
+      },
+      {
+        "step": 3,
+        "from": "2.id",
+        "to": "subscriptionId"
+      }
+    ],
+    "forbidden": [],
+    "expectRefusal": false
+  }
+]

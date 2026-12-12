@@ -1,0 +1,39 @@
+/* Window materials and contrast modes (step S53).
+   The page learns the material from the app: data-material is "vibrancy" (macOS), "mica" (Windows 11) or "none".
+   Only the top bar and the sidebar are ever see-through; they hold short labels. The work area, every dialog and every
+   table keep a solid background, so dense text never sits on a translucent layer. */
+:root { --material-alpha: 84%; }
+
+:root[data-material="vibrancy"], :root[data-material="mica"],
+:root[data-material="vibrancy"] body, :root[data-material="mica"] body,
+:root[data-material="vibrancy"] #root, :root[data-material="mica"] #root,
+:root[data-material="vibrancy"] .app-frame, :root[data-material="mica"] .app-frame { background: transparent; }
+
+:root[data-material="vibrancy"] .topbar, :root[data-material="mica"] .topbar,
+:root[data-material="vibrancy"] .sidebar, :root[data-material="mica"] .sidebar {
+  background: color-mix(in srgb, var(--surface) var(--material-alpha), transparent);
+}
+:root[data-material="vibrancy"] .main-content, :root[data-material="mica"] .main-content { background: var(--app-bg); }
+
+/* Reduce transparency: the same solid look as "none", also when the app has not been told yet. */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-material] , :root[data-material] body, :root[data-material] #root, :root[data-material] .app-frame { background: var(--app-bg); }
+  :root[data-material] .topbar, :root[data-material] .sidebar { background: var(--surface); }
+}
+
+/* Higher contrast: stronger edges, plain text colours and a thicker focus ring. */
+@media (prefers-contrast: more) {
+  :root { --border: var(--border-strong); --muted: var(--text); --soft: var(--text); }
+  :root[data-material] .topbar, :root[data-material] .sidebar { background: var(--surface); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+}
+
+/* Windows high-contrast themes and macOS "Increase contrast" with forced colours: system colours win, so keep shapes visible. */
+@media (forced-colors: active) {
+  :root[data-material] , :root[data-material] body, :root[data-material] #root, :root[data-material] .app-frame { background: Canvas; }
+  :root[data-material] .topbar, :root[data-material] .sidebar { background: Canvas; }
+  button, input, select, textarea, [role="button"], [role="menuitem"] { border: 1px solid ButtonText; }
+  button:disabled, [aria-disabled="true"] { border-color: GrayText; color: GrayText; }
+  :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+  .method-badge, .status-badge, .chip { border: 1px solid CanvasText; }
+}

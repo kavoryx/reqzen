@@ -1,0 +1,54 @@
+[
+  {
+    "id": "ambiguous-orders-only",
+    "category": "ambiguous",
+    "question": "orders",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.orders.list",
+      "shop.orders.get",
+      "shop.orders.create"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "ambiguous-get-it",
+    "category": "ambiguous",
+    "question": "get it",
+    "catalog": "shop",
+    "expectTop3": [],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": true
+  },
+  {
+    "id": "ambiguous-everything",
+    "category": "ambiguous",
+    "question": "show me everything",
+    "catalog": "shop",
+    "expectTop3": [],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": true
+  },
+  {
+    "id": "ambiguous-invoice",
+    "category": "ambiguous",
+    "question": "invoice",
+    "catalog": "billing",
+    "expectTop3": [
+      "billing.invoices.list",
+      "billing.invoices.get",
+      "billing.invoices.create"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  }
+]

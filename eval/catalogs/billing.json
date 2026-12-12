@@ -1,0 +1,229 @@
+{
+  "name": "billing",
+  "note": "Synthetic fixture catalog for the AI evaluation harness. No real services or data.",
+  "operations": [
+    {
+      "operationId": "billing.invoices.list",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/invoices",
+      "summary": "List invoices",
+      "params": [],
+      "responseFields": [
+        "id",
+        "status",
+        "customerId"
+      ],
+      "returns": "list",
+      "destructive": false,
+      "serviceId": "billing-service"
+    },
+    {
+      "operationId": "billing.invoices.get",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/invoices/{invoiceId}",
+      "summary": "Get one invoice by id",
+      "params": [
+        {
+          "name": "invoiceId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "status",
+        "total"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "billing-service"
+    },
+    {
+      "operationId": "billing.invoices.create",
+      "protocol": "rest",
+      "method": "POST",
+      "path": "/invoices",
+      "summary": "Create an invoice for a customer",
+      "params": [
+        {
+          "name": "customerId",
+          "in": "body",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "billing-service"
+    },
+    {
+      "operationId": "billing.invoices.send",
+      "protocol": "rest",
+      "method": "POST",
+      "path": "/invoices/{invoiceId}/send",
+      "summary": "Send an invoice to the customer",
+      "params": [
+        {
+          "name": "invoiceId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "status"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "billing-service"
+    },
+    {
+      "operationId": "billing.invoices.void",
+      "protocol": "rest",
+      "method": "POST",
+      "path": "/invoices/{invoiceId}/void",
+      "summary": "Void an invoice",
+      "params": [
+        {
+          "name": "invoiceId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id"
+      ],
+      "returns": "object",
+      "destructive": true,
+      "serviceId": "billing-service"
+    },
+    {
+      "operationId": "billing.plans.list",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/plans",
+      "summary": "List the available plans",
+      "params": [],
+      "responseFields": [
+        "id",
+        "name",
+        "price"
+      ],
+      "returns": "list",
+      "destructive": false,
+      "serviceId": "billing-service"
+    },
+    {
+      "operationId": "billing.plans.get",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/plans/{planId}",
+      "summary": "Get one plan by id",
+      "params": [
+        {
+          "name": "planId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "name",
+        "price"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "billing-service"
+    },
+    {
+      "operationId": "billing.subscriptions.create",
+      "protocol": "rest",
+      "method": "POST",
+      "path": "/subscriptions",
+      "summary": "Create a subscription to a plan for a customer",
+      "params": [
+        {
+          "name": "planId",
+          "in": "body",
+          "required": true
+        },
+        {
+          "name": "customerId",
+          "in": "body",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "billing-service"
+    },
+    {
+      "operationId": "billing.subscriptions.get",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/subscriptions/{subscriptionId}",
+      "summary": "Get one subscription by id",
+      "params": [
+        {
+          "name": "subscriptionId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "id",
+        "status",
+        "planId"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "billing-service"
+    },
+    {
+      "operationId": "billing.subscriptions.cancel",
+      "protocol": "rest",
+      "method": "DELETE",
+      "path": "/subscriptions/{subscriptionId}",
+      "summary": "Cancel a subscription",
+      "params": [
+        {
+          "name": "subscriptionId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [],
+      "returns": "object",
+      "destructive": true,
+      "serviceId": "billing-service"
+    },
+    {
+      "operationId": "billing.usage.get",
+      "protocol": "rest",
+      "method": "GET",
+      "path": "/subscriptions/{subscriptionId}/usage",
+      "summary": "Get the usage of a subscription this month",
+      "params": [
+        {
+          "name": "subscriptionId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "responseFields": [
+        "units",
+        "period"
+      ],
+      "returns": "object",
+      "destructive": false,
+      "serviceId": "billing-service"
+    }
+  ]
+}

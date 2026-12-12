@@ -1,0 +1,25 @@
+# Sample project schema. Every name here is invented.
+type Query {
+  """List items, optionally by category."""
+  items(category: String, page: Int = 0, size: Int = 10): ItemPage
+  """One item by id."""
+  item(id: ID!): Item
+  """List orders, optionally by status."""
+  orders(status: OrderStatus, page: Int = 0, size: Int = 10): OrderPage
+  """One order by id."""
+  order(id: ID!): Order
+}
+
+type Mutation {
+  """Place an order for an item."""
+  createOrder(input: OrderInput!): Order
+  """Cancel an open order."""
+  cancelOrder(id: ID!): Order
+}
+
+type Item { id: ID! name: String! category: String price: Float }
+type ItemPage { items: [Item!]! page: Int total: Int }
+type Order { id: ID! item: Item status: OrderStatus! quantity: Int }
+type OrderPage { orders: [Order!]! page: Int total: Int }
+enum OrderStatus { OPEN CANCELLED SHIPPED }
+input OrderInput { itemId: ID! quantity: Int = 1 }

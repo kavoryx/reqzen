@@ -1,0 +1,69 @@
+{
+  "address with credentials": {
+    "problems": [
+      "Addresses with a user name or password are refused.",
+      "The request must use the selected environment origin https://dev.example.test."
+    ],
+    "production": false
+  },
+  "disabled environment": {
+    "problems": [
+      "Choose an enabled environment."
+    ],
+    "production": false
+  },
+  "get with token": {
+    "problems": [],
+    "production": false
+  },
+  "no-auth custom request": {
+    "problems": [],
+    "production": false
+  },
+  "plain http with token, confirmed": {
+    "problems": [],
+    "production": false
+  },
+  "plain http with token, not confirmed": {
+    "problems": [
+      "Confirm sending credentials or sensitive data over unencrypted HTTP."
+    ],
+    "production": false
+  },
+  "post with the environment name typed": {
+    "problems": [],
+    "production": false
+  },
+  "post without write confirmation text": {
+    "problems": [
+      "Type the environment name exactly to confirm: Development."
+    ],
+    "production": false
+  },
+  "production delete not confirmed": {
+    "problems": [
+      "Type the environment name exactly to confirm: Production."
+    ],
+    "production": true
+  },
+  "reserved header and missing token": {
+    "problems": [
+      "Enter the access token for this run.",
+      "Host: this header cannot be set here.",
+      "X-Note: the value contains a line break."
+    ],
+    "production": false
+  },
+  "unsupported method": {
+    "problems": [
+      "This method cannot be sent."
+    ],
+    "production": false
+  },
+  "wrong origin": {
+    "problems": [
+      "The request must use the selected environment origin https://dev.example.test."
+    ],
+    "production": false
+  }
+}

@@ -1,0 +1,108 @@
+name: Reqzen CI
+description: Run Reqzen flows and a drift check in CI, comment the result on the pull request, and write redacted JSON and JUnit reports.
+author: Reqzen
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  flow:
+    description: Path of the flow or collection file to run. Leave empty to only check drift.
+    required: false
+  flow-name:
+    description: The flow to run when the file holds several.
+    required: false
+  catalog:
+    description: Path of the catalog snapshot the flow runs against. Defaults to the snapshot made by scan-path.
+    required: false
+  scan-path:
+    description: A folder to scan. The snapshot is the catalog (if none is given) and the current side of the drift check.
+    required: false
+  service:
+    description: The service name to give the scanned folder. Use the same name as the baseline was made with, so operation identities match.
+    required: false
+  rules:
+    description: Scan rules preset, for example spring or nestjs.
+    required: false
+  environment:
+    description: Name of the environment to run in.
+    required: false
+  env-file:
+    description: Path of a JSON file of extra environments, for example [{"name":"Staging","baseUrl":"https://staging.example.com"}].
+    required: false
+  data:
+    description: Path of a CSV file with one flow run per row.
+    required: false
+  allow-write:
+    description: Allow flows that change data. Needs allow-env as well.
+    required: false
+    default: 'false'
+  allow-env:
+    description: Comma-separated environments that may be written to, or that are production and allowed.
+    required: false
+  baseline:
+    description: Path of the baseline snapshot to check drift against. Leave empty to skip the drift check.
+    required: false
+  fail-on:
+    description: Which drift fails the job. breaking, any or none.
+    required: false
+    default: breaking
+  comment:
+    description: Post or update one summary comment on pull requests.
+    required: false
+    default: 'true'
+  report-dir:
+    description: Folder, inside the repository, for the reports.
+    required: false
+    default: reqzen-report
+
+outputs:
+  exit-code:
+    description: 0 ok, 1 a test failed, 2 drift, 3 configuration problem, 4 blocked by policy.
+    value: ${{ steps.reqzen.outputs.exit-code }}
+  report-dir:
+    description: Where the reports were written. Upload it with actions/upload-artifact.
+    value: ${{ steps.reqzen.outputs.report-dir }}
+  junit-path:
+    description: Path of the flow's JUnit report.
+    value: ${{ steps.reqzen.outputs.junit-path }}
+  passed:
+    description: Number of steps that passed.
+    value: ${{ steps.reqzen.outputs.passed }}
+  failed:
+    description: Number of steps that failed.
+    value: ${{ steps.reqzen.outputs.failed }}
+  blocked:
+    description: Number of runs blocked by policy.
+    value: ${{ steps.reqzen.outputs.blocked }}
+  drift:
+    description: Whether the snapshots differ.
+    value: ${{ steps.reqzen.outputs.drift }}
+
+# The access token is NOT an input. Set it on the step from the CI secret store:
+#   env:
+#     REQZEN_TOKEN: ${{ secrets.STAGING_TOKEN }}
+#     GITHUB_TOKEN: ${{ github.token }}      # only to write the pull request comment
+runs:
+  using: composite
+  steps:
+    - name: Run Reqzen
+      id: reqzen
+      shell: bash
+      env:
+        INPUT_FLOW: ${{ inputs.flow }}
+        INPUT_FLOW_NAME: ${{ inputs.flow-name }}
+        INPUT_CATALOG: ${{ inputs.catalog }}
+        INPUT_SCAN_PATH: ${{ inputs.scan-path }}
+        INPUT_SERVICE: ${{ inputs.service }}
+        INPUT_RULES: ${{ inputs.rules }}
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        INPUT_ENV_FILE: ${{ inputs.env-file }}
+        INPUT_DATA: ${{ inputs.data }}
+        INPUT_ALLOW_WRITE: ${{ inputs.allow-write }}
+        INPUT_ALLOW_ENV: ${{ inputs.allow-env }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_REPORT_DIR: ${{ inputs.report-dir }}
+      run: node "${{ github.action_path }}/index.js"

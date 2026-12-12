@@ -47,7 +47,7 @@ test('snapshot sharing imports without overwriting and preserves custom edits ac
       ipcMain: { handle: (name, handler) => { handlers[name] = handler; }, on: () => {} },
       Menu: { buildFromTemplate: (template) => { menuTemplate = template; return {}; }, setApplicationMenu: () => {} },
       nativeTheme: { on: () => {}, shouldUseDarkColors: false },
-      session: { defaultSession: { webRequest: { onHeadersReceived: () => {} } } },
+      session: { defaultSession: { webRequest: { onHeadersReceived: () => {} }, setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } },
     };
     const originalLoad = Module._load;
     Module._load = function (request, ...args) {

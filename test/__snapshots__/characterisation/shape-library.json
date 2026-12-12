@@ -1,0 +1,35 @@
+{
+  "collections": [
+    {
+      "id": "string",
+      "items": [
+        {
+          "contextPath": "string",
+          "contractVersion": "string",
+          "defaultBody": "string",
+          "httpMethod": "string",
+          "operationId": "string",
+          "pathTemplate": "string",
+          "serviceName": "string",
+          "summary": "string"
+        }
+      ],
+      "name": "string"
+    }
+  ],
+  "favourites": [
+    {
+      "contextPath": "string",
+      "contractVersion": "string",
+      "defaultBody": "string",
+      "httpMethod": "string",
+      "operationId": "string",
+      "pathTemplate": "string",
+      "serviceName": "string",
+      "summary": "string"
+    }
+  ],
+  "hiddenApis": [
+    "empty"
+  ]
+}

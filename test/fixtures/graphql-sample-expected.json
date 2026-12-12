@@ -1,0 +1,174 @@
+[
+  {
+    "id": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.auditExport",
+    "type": "query",
+    "field": "auditExport",
+    "returnType": "Object",
+    "args": [
+      "since:DateTime! (required)"
+    ],
+    "permissions": [
+      "audit:read"
+    ],
+    "nested": [],
+    "visibility": "HIDDEN",
+    "lifecycle": "ACTIVE",
+    "lints": [
+      "internal-query-exposed"
+    ],
+    "paged": false
+  },
+  {
+    "id": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.customer",
+    "type": "query",
+    "field": "customer",
+    "returnType": "Customer",
+    "args": [
+      "id:ID! (required)"
+    ],
+    "permissions": [],
+    "nested": [],
+    "visibility": "PUBLIC",
+    "lifecycle": "ACTIVE",
+    "lints": [],
+    "paged": false
+  },
+  {
+    "id": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.customers",
+    "type": "query",
+    "field": "customers",
+    "returnType": "Customer",
+    "args": [
+      "page:Int",
+      "size:Int"
+    ],
+    "permissions": [
+      "customer:list"
+    ],
+    "nested": [],
+    "visibility": "PUBLIC",
+    "lifecycle": "DEPRECATED",
+    "lints": [],
+    "paged": false
+  },
+  {
+    "id": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.dynamicReport",
+    "type": "query",
+    "field": "dynamicReport",
+    "returnType": "Object",
+    "args": [
+      "name:String! (required)"
+    ],
+    "permissions": [],
+    "nested": [],
+    "visibility": "PUBLIC",
+    "lifecycle": "DEPRECATED",
+    "lints": [
+      "dynamic-permission"
+    ],
+    "paged": false
+  },
+  {
+    "id": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.itemsByCategory",
+    "type": "query",
+    "field": "itemsByCategory",
+    "returnType": "Item",
+    "args": [
+      "categoryId:String! (required)",
+      "region:String"
+    ],
+    "permissions": [
+      "item:read"
+    ],
+    "nested": [],
+    "visibility": "PUBLIC",
+    "lifecycle": "ACTIVE",
+    "lints": [
+      "schema-optional-code-required"
+    ],
+    "paged": false
+  },
+  {
+    "id": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.itemsByRegion",
+    "type": "query",
+    "field": "itemsByRegion",
+    "returnType": "ItemPage",
+    "args": [
+      "region:String! (required)",
+      "page:Int",
+      "size:Int"
+    ],
+    "permissions": [
+      "admin:read"
+    ],
+    "nested": [],
+    "visibility": "PUBLIC",
+    "lifecycle": "ACTIVE",
+    "lints": [],
+    "paged": true
+  },
+  {
+    "id": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.order",
+    "type": "query",
+    "field": "order",
+    "returnType": "Order",
+    "args": [
+      "id:ID! (required)"
+    ],
+    "permissions": [],
+    "nested": [
+      "items",
+      "customer"
+    ],
+    "visibility": "PUBLIC",
+    "lifecycle": "ACTIVE",
+    "lints": [],
+    "paged": false
+  },
+  {
+    "id": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.orders",
+    "type": "query",
+    "field": "orders",
+    "returnType": "OrderPage",
+    "args": [
+      "customerId:String",
+      "status:OrderStatus",
+      "page:Int",
+      "size:Int"
+    ],
+    "permissions": [
+      "order:read"
+    ],
+    "nested": [
+      "content.items",
+      "content.customer"
+    ],
+    "visibility": "PUBLIC",
+    "lifecycle": "ACTIVE",
+    "lints": [
+      "nested-permission-stricter",
+      "nested-permission-stricter"
+    ],
+    "paged": true
+  },
+  {
+    "id": "e3e23859-5c58-7a54-17c7-c56cadd9b692.query.searchItems",
+    "type": "query",
+    "field": "searchItems",
+    "returnType": "ItemPage",
+    "args": [
+      "text:String",
+      "includeArchived:Boolean",
+      "includeDisabled:Boolean",
+      "sort:[Sort]"
+    ],
+    "permissions": [],
+    "nested": [],
+    "visibility": "PUBLIC",
+    "lifecycle": "ACTIVE",
+    "lints": [
+      "resolver-without-permission"
+    ],
+    "paged": false
+  }
+]

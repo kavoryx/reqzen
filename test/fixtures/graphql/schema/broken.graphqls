@@ -1,0 +1,7 @@
+type Good { a: Int }
+type Broken {
+  x
+}
+type AlsoGood { b: String! }
+@@@ not sql
+enum E { A B }

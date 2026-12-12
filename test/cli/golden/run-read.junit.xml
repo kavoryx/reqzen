@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="read item" tests="1" failures="0" errors="0" skipped="0" time="0.000">
+    <testcase classname="read item" name="s1 GET /shop/v1/items/{itemId}" time="0.000"/>
+  </testsuite>
+</testsuites>
+

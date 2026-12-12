@@ -1,0 +1,58 @@
+{
+  "kind": "graphql",
+  "name": "GraphQL schema files only",
+  "schema": {
+    "fileExtensions": [
+      ".graphqls",
+      ".graphql",
+      ".gqls",
+      ".gql"
+    ],
+    "includePaths": [
+      "**"
+    ],
+    "skipPathPattern": "(^|/)(src/test|test|tests|target|build)/",
+    "rootTypes": {
+      "query": "Query",
+      "mutation": "Mutation",
+      "subscription": "Subscription"
+    },
+    "honourExtendType": true,
+    "descriptionSources": [
+      "blockString",
+      "hashComment"
+    ],
+    "internalMarkers": [
+      {
+        "commentPattern": "(?i)(internal|service-to-service|do not wire this query into any ui)",
+        "visibility": "INTERNAL"
+      }
+    ]
+  },
+  "endpoint": {
+    "defaultPath": "/graphql",
+    "propertyKeys": [
+      "spring.graphql.http.path",
+      "dgs.graphql.path"
+    ],
+    "propertyFiles": [
+      "application.yml",
+      "application.yaml",
+      "application.properties",
+      "application-*.yml"
+    ],
+    "tryTrailingSlash": true
+  },
+  "transport": {
+    "method": "POST",
+    "contentType": "application/json",
+    "bodyShape": "{query,variables,operationName}"
+  },
+  "selection": {
+    "defaultDepth": 2,
+    "autoUnwrap": [
+      "content"
+    ],
+    "maxFields": 200
+  }
+}

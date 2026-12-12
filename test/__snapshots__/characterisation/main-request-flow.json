@@ -1,0 +1,276 @@
+{
+  "history": {
+    "value": {
+      "entries": [
+        {
+          "createdAt": "<time>",
+          "environmentName": "Local",
+          "id": "run:<uuid>",
+          "operation": {
+            "contractVersion": "",
+            "method": "GET",
+            "operationId": "op-1",
+            "path": "/items",
+            "serviceId": "",
+            "serviceName": "shop-service",
+            "summary": "List items"
+          },
+          "operationId": "op-1",
+          "outcome": "validation-error",
+          "pinned": false,
+          "requestMethod": "GET",
+          "requestUrl": "http://127.0.0.1:<port>/items?page=0",
+          "response": {
+            "durationMs": "<n>",
+            "problems": [
+              "Enter the access token for this run."
+            ],
+            "sizeBytes": 0,
+            "status": null
+          },
+          "resultClass": "policy-blocked",
+          "schemaVersion": 1,
+          "workspaceId": ""
+        },
+        {
+          "createdAt": "<time>",
+          "environmentName": "Local",
+          "id": "run:<uuid>",
+          "operation": {
+            "contractVersion": "",
+            "method": "GET",
+            "operationId": "op-1",
+            "path": "/items",
+            "serviceId": "",
+            "serviceName": "shop-service",
+            "summary": "List items"
+          },
+          "operationId": "op-1",
+          "outcome": "validation-error",
+          "pinned": false,
+          "requestMethod": "GET",
+          "requestUrl": "http://127.0.0.1:<port>/items",
+          "response": {
+            "durationMs": "<n>",
+            "problems": [
+              "The request must use the selected environment origin http://127.0.0.1:<port>."
+            ],
+            "sizeBytes": 0,
+            "status": null
+          },
+          "resultClass": "policy-blocked",
+          "schemaVersion": 1,
+          "workspaceId": ""
+        },
+        {
+          "createdAt": "<time>",
+          "environmentName": "Local",
+          "id": "run:<uuid>",
+          "operation": {
+            "contractVersion": "",
+            "method": "GET",
+            "operationId": "op-1",
+            "path": "/items",
+            "serviceId": "",
+            "serviceName": "shop-service",
+            "summary": "List items"
+          },
+          "operationId": "op-1",
+          "outcome": "validation-error",
+          "pinned": false,
+          "requestMethod": "GET",
+          "requestUrl": "http://127.0.0.1:<port>/items?page=0",
+          "response": {
+            "durationMs": "<n>",
+            "problems": [
+              "Confirm sending credentials or sensitive data over unencrypted HTTP."
+            ],
+            "sizeBytes": 0,
+            "status": null
+          },
+          "resultClass": "policy-blocked",
+          "schemaVersion": 1,
+          "workspaceId": ""
+        },
+        {
+          "createdAt": "<time>",
+          "environmentName": "Local",
+          "id": "run:<uuid>",
+          "operation": {
+            "contractVersion": "",
+            "method": "GET",
+            "operationId": "op-1",
+            "path": "/items",
+            "serviceId": "",
+            "serviceName": "shop-service",
+            "summary": "List items"
+          },
+          "operationId": "op-1",
+          "outcome": "success",
+          "pinned": false,
+          "requestMethod": "GET",
+          "requestUrl": "http://127.0.0.1:<port>/items?page=0",
+          "response": {
+            "durationMs": "<n>",
+            "problems": [],
+            "sizeBytes": 39,
+            "status": 200
+          },
+          "resultClass": "success",
+          "schemaVersion": 1,
+          "workspaceId": ""
+        }
+      ],
+      "total": 4
+    }
+  },
+  "needsInsecureConfirm": {
+    "value": {
+      "body": "",
+      "code": "E_POLICY_BLOCKED",
+      "durationMs": "<n>",
+      "headers": {},
+      "historyId": "run:<uuid>",
+      "ok": false,
+      "problems": [
+        "Confirm sending credentials or sensitive data over unencrypted HTTP."
+      ],
+      "resultClass": "policy-blocked",
+      "resultReasons": [
+        "Confirm sending credentials or sensitive data over unencrypted HTTP."
+      ],
+      "status": null
+    }
+  },
+  "noToken": {
+    "value": {
+      "body": "",
+      "code": "E_POLICY_BLOCKED",
+      "durationMs": "<n>",
+      "headers": {},
+      "historyId": "run:<uuid>",
+      "ok": false,
+      "problems": [
+        "Enter the access token for this run."
+      ],
+      "resultClass": "policy-blocked",
+      "resultReasons": [
+        "Enter the access token for this run."
+      ],
+      "status": null
+    }
+  },
+  "ok": {
+    "value": {
+      "body": "{\"path\":\"/items?page=0\",\"method\":\"GET\"}",
+      "durationMs": "<n>",
+      "headers": {
+        "connection": "<c>",
+        "content-length": "39",
+        "content-type": "application/json",
+        "date": "<date>",
+        "keep-alive": "<k>"
+      },
+      "historyId": "run:<uuid>",
+      "ok": true,
+      "production": false,
+      "resultClass": "success",
+      "resultReasons": [],
+      "status": 200
+    }
+  },
+  "pin": {
+    "value": {
+      "entry": {
+        "createdAt": "<time>",
+        "environmentName": "Local",
+        "id": "run:<uuid>",
+        "operation": {
+          "contractVersion": "",
+          "method": "GET",
+          "operationId": "op-1",
+          "path": "/items",
+          "serviceId": "",
+          "serviceName": "shop-service",
+          "summary": "List items"
+        },
+        "operationId": "op-1",
+        "outcome": "validation-error",
+        "pinned": true,
+        "request": {
+          "body": "",
+          "bodyMetadata": {
+            "boundary": "",
+            "file": {},
+            "files": [],
+            "mode": "none",
+            "size": 0
+          },
+          "draft": null,
+          "headers": {},
+          "method": "GET",
+          "url": "http://127.0.0.1:<port>/items?page=0"
+        },
+        "response": {
+          "body": "",
+          "durationMs": "<n>",
+          "headers": {},
+          "problems": [
+            "Enter the access token for this run."
+          ],
+          "sizeBytes": 0,
+          "status": null
+        },
+        "resultClass": "policy-blocked",
+        "schemaVersion": 1,
+        "workspaceId": ""
+      },
+      "ok": true
+    }
+  },
+  "recent": {
+    "value": {
+      "entries": [
+        {
+          "available": false,
+          "createdAt": "<time>",
+          "environmentName": "Local",
+          "historyId": "run:<uuid>",
+          "key": "[\"\",\"\",\"shop-service\",\"GET\",\"/items\",\"\"]",
+          "operation": {
+            "contractVersion": "",
+            "method": "GET",
+            "operationId": "op-1",
+            "path": "/items",
+            "serviceId": "",
+            "serviceName": "shop-service",
+            "summary": "List items"
+          },
+          "operationId": "op-1",
+          "outcome": "validation-error",
+          "snapshotName": "Unavailable snapshot",
+          "status": null,
+          "workspaceId": ""
+        }
+      ]
+    }
+  },
+  "wrongOrigin": {
+    "value": {
+      "body": "",
+      "code": "E_POLICY_BLOCKED",
+      "durationMs": "<n>",
+      "headers": {},
+      "historyId": "run:<uuid>",
+      "ok": false,
+      "problems": [
+        "The request must use the selected environment origin http://127.0.0.1:<port>."
+      ],
+      "resultClass": "policy-blocked",
+      "resultReasons": [
+        "The request must use the selected environment origin http://127.0.0.1:<port>."
+      ],
+      "status": null
+    }
+  }
+}
