@@ -8,8 +8,13 @@
       "main.js",
       "preload.js",
       "lib/**/*",
+      "docs/help/**/*",
+      "cli/**/*",
+      "scripts/reqzen-mcp.js",
+      "!lib/sample/project/**",
       "app/**/*",
       "build/icon.png",
+      "build/icon-mac.png",
       "package.json"
     ],
     "directories": {
@@ -27,11 +32,23 @@
         "dmg"
       ],
       "hardenedRuntime": true,
-      "icon": "build/icon.png",
+      "icon": "build/icon-mac.png",
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
-      "notarize": false
+      "notarize": false,
+      "extendInfo": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Project folder",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.folder"
+            ]
+          }
+        ]
+      }
     },
     "dmg": {
       "title": "Reqzen ${version}"

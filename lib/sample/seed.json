@@ -1,0 +1,18 @@
+{
+  "items": [
+    { "id": "item-1", "name": "Trail backpack", "category": "outdoor", "price": 59.9 },
+    { "id": "item-2", "name": "Steel bottle", "category": "outdoor", "price": 18.5 },
+    { "id": "item-3", "name": "Desk lamp", "category": "home", "price": 32 },
+    { "id": "item-4", "name": "Notebook set", "category": "office", "price": 12.25 },
+    { "id": "item-5", "name": "Wireless mouse", "category": "office", "price": 24.99 },
+    { "id": "item-6", "name": "Ceramic mug", "category": "home", "price": 9.5 },
+    { "id": "item-7", "name": "Camp stove", "category": "outdoor", "price": 74 },
+    { "id": "item-8", "name": "Monitor stand", "category": "office", "price": 41 }
+  ],
+  "orders": [
+    { "id": "order-1", "itemId": "item-1", "quantity": 1, "status": "OPEN" },
+    { "id": "order-2", "itemId": "item-3", "quantity": 2, "status": "SHIPPED" },
+    { "id": "order-3", "itemId": "item-5", "quantity": 1, "status": "OPEN" },
+    { "id": "order-4", "itemId": "item-2", "quantity": 4, "status": "CANCELLED" }
+  ]
+}

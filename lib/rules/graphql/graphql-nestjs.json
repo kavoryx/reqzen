@@ -1,0 +1,115 @@
+{
+  "kind": "graphql",
+  "name": "NestJS GraphQL",
+  "schema": {
+    "fileExtensions": [
+      ".gql",
+      ".graphql",
+      ".graphqls"
+    ],
+    "includePaths": [
+      "src/**"
+    ],
+    "skipPathPattern": "(^|/)(node_modules|dist|test|tests|__tests__)/",
+    "rootTypes": {
+      "query": "Query",
+      "mutation": "Mutation",
+      "subscription": "Subscription"
+    },
+    "honourExtendType": true,
+    "descriptionSources": [
+      "blockString",
+      "hashComment"
+    ],
+    "internalMarkers": [
+      {
+        "commentPattern": "(?i)(internal|service-to-service|do not wire this query into any ui)",
+        "visibility": "INTERNAL"
+      }
+    ]
+  },
+  "resolvers": {
+    "fileExtensions": [
+      ".ts"
+    ],
+    "skipFilePattern": "\\.(spec|test)\\.ts$",
+    "classMarkers": [
+      "Resolver"
+    ],
+    "operations": [
+      {
+        "annotation": "Query",
+        "type": "query",
+        "fieldArgument": "name",
+        "fieldFallback": "methodName"
+      },
+      {
+        "annotation": "Mutation",
+        "type": "mutation",
+        "fieldArgument": "name",
+        "fieldFallback": "methodName"
+      },
+      {
+        "annotation": "Subscription",
+        "type": "subscription",
+        "fieldArgument": "name",
+        "fieldFallback": "methodName"
+      }
+    ],
+    "fieldFetchers": [
+      {
+        "annotation": "ResolveField",
+        "parentTypeArgument": null,
+        "fieldArgument": "name",
+        "fieldFallback": "methodName"
+      }
+    ],
+    "argumentAnnotations": [
+      {
+        "annotation": "Args",
+        "nameArgument": "name",
+        "nameFallback": "parameterName"
+      }
+    ],
+    "nullabilityAnnotations": {
+      "required": [],
+      "optional": []
+    },
+    "permissions": [
+      {
+        "annotation": "Roles",
+        "valuePatterns": [
+          "'([^']+)'",
+          "\"([^\"]+)\""
+        ],
+        "dynamicPatterns": []
+      }
+    ],
+    "dataLoaderMarkers": [],
+    "deprecatedMarkers": [],
+    "visibilityMarkers": [],
+    "docSources": [
+      "tsdoc"
+    ]
+  },
+  "endpoint": {
+    "defaultPath": "/graphql",
+    "propertyKeys": [],
+    "propertyFiles": [
+      ".env"
+    ],
+    "tryTrailingSlash": true
+  },
+  "transport": {
+    "method": "POST",
+    "contentType": "application/json",
+    "bodyShape": "{query,variables,operationName}"
+  },
+  "selection": {
+    "defaultDepth": 2,
+    "autoUnwrap": [
+      "content"
+    ],
+    "maxFields": 200
+  }
+}

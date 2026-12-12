@@ -1,0 +1,150 @@
+/* Design tokens: colours, radius, shadows, palettes, dark theme, platform radius. */
+:root {
+  color-scheme: light;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --app-bg: #f5f7fa;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --surface-subtle: #f8fafc;
+  --border: #e4e8ef;
+  --border-strong: #d3dae5;
+  --text: #121721;
+  --muted: #5a6578;
+  --soft: #5f6a7c;
+  --accent: #315fa8;
+  --accent-hover: #254f93;
+  --on-accent: #ffffff;
+  --on-danger: #ffffff;
+  --accent-soft: #edf3fc;
+  --accent-ring: #91b6f2;
+  --success: #218253;
+  --success-soft: #eaf6ef;
+  --warn: #9c691b;
+  --warn-soft: #fff5e3;
+  --danger: #bb4242;
+  --danger-soft: #fff0ef;
+  /* Spacing (4px scale), type scale and motion. Used for gap, font-size, transition and animation durations. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  /* Type scale (docs/12 section 3.1). Values are per platform below. Nothing is smaller than the platform minimum for secondary text
+     (11px on macOS, 12px on Windows and Linux); body text starts at 13px / 14px. The older --font-size-* names point at this scale. */
+  --text-caption: 11px;
+  --text-footnote: 12px;
+  --text-body: 13px;
+  --text-subheadline: 14px;
+  --text-headline: 16px;
+  --text-title: 22px;
+  --leading-tight: 1.25;
+  --leading-body: 1.45;
+  --font-size-2xs: var(--text-caption);
+  --font-size-xs: var(--text-caption);
+  --font-size-sm: var(--text-caption);
+  --font-size-md: var(--text-footnote);
+  --font-size-base: var(--text-body);
+  --font-size-lg: var(--text-subheadline);
+  /* Density (Settings > Appearance). Comfortable controls are 34px and 32px; Compact controls are 28px and 26px, never below 24px. */
+  --control-height: 34px;
+  --control-height-sm: 32px;
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  /* Environment colours (defined for Stage 8 environment theming; not referenced yet). */
+  --env-dev: var(--accent);
+  --env-test: var(--warn);
+  --env-prod: var(--danger);
+  --shadow-1: 0 1px 2px rgb(22 35 53 / 5%);
+  --shadow-2: 0 12px 40px rgb(27 43 66 / 12%);
+  --shadow-3: 0 28px 80px rgb(17 28 44 / 24%);
+  --radius-control: 7px;
+  --radius-card: 12px;
+  --focus: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent);
+  --sidebar-width: 232px;
+  background: var(--app-bg);
+  color: var(--text);
+}
+
+:root[data-palette="teal"] { --accent: #137e7c; --accent-hover: #0e6968; --accent-soft: #e8f6f5; --accent-ring: #82cfca; }
+:root[data-palette="violet"] { --accent: #6b50b8; --accent-hover: #58409e; --accent-soft: #f0edfc; --accent-ring: #b7a8ed; }
+:root[data-palette="amber"] { --accent: #9a6715; --accent-hover: #80540f; --accent-soft: #fff5e3; --accent-ring: #e3c275; }
+:root[data-palette="graphite"] { --accent: #495364; --accent-hover: #333d4b; --accent-soft: #edf0f4; --accent-ring: #a4afbd; }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --app-bg: #101318;
+  --surface: #171b22;
+  --raised: #1d222b;
+  --surface-subtle: #1a1f27;
+  --border: #2a303b;
+  --border-strong: #3a4351;
+  --text: #eef1f6;
+  --muted: #a3adbd;
+  --soft: #919cae;
+  --accent: #81a9e9;
+  --accent-hover: #a3c2f5;
+  --on-accent: #0b1220;
+  --on-danger: #1a0b0b;
+  --accent-soft: #202c41;
+  --accent-ring: #648acb;
+  --success: #62c48c;
+  --success-soft: #1a3025;
+  --warn: #e5b762;
+  --warn-soft: #362d1b;
+  --danger: #f07b77;
+  --danger-soft: #3a2223;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 24%);
+  --shadow-2: 0 12px 40px rgb(0 0 0 / 28%);
+  --shadow-3: 0 28px 80px rgb(0 0 0 / 45%);
+}
+
+:root[data-theme="dark"][data-palette="teal"] { --accent: #63c6c1; --accent-hover: #8bd8d4; --accent-soft: #193333; --accent-ring: #3e9692; }
+:root[data-theme="dark"][data-palette="violet"] { --accent: #b3a0f1; --accent-hover: #c9bcf7; --accent-soft: #2a2440; --accent-ring: #8d78d2; }
+:root[data-theme="dark"][data-palette="amber"] { --accent: #e9bd68; --accent-hover: #f1ce8e; --accent-soft: #332b1c; --accent-ring: #b68b3a; }
+:root[data-theme="dark"][data-palette="graphite"] { --accent: #c0cad8; --accent-hover: #e0e6ef; --accent-soft: #282e37; --accent-ring: #8793a2; }
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --app-bg: #101318;
+    --surface: #171b22;
+    --raised: #1d222b;
+    --surface-subtle: #1a1f27;
+    --border: #2a303b;
+    --border-strong: #3a4351;
+    --text: #eef1f6;
+    --muted: #a3adbd;
+    --soft: #919cae;
+    --accent: #81a9e9;
+    --accent-hover: #a3c2f5;
+    --on-accent: #0b1220;
+    --on-danger: #1a0b0b;
+    --accent-soft: #202c41;
+    --accent-ring: #648acb;
+    --success: #62c48c;
+    --success-soft: #1a3025;
+    --warn: #e5b762;
+    --warn-soft: #362d1b;
+    --danger: #f07b77;
+    --danger-soft: #3a2223;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 24%);
+    --shadow-2: 0 12px 40px rgb(0 0 0 / 28%);
+    --shadow-3: 0 28px 80px rgb(0 0 0 / 45%);
+  }
+  :root[data-theme="system"][data-palette="teal"] { --accent: #63c6c1; --accent-hover: #8bd8d4; --accent-soft: #193333; --accent-ring: #3e9692; }
+  :root[data-theme="system"][data-palette="violet"] { --accent: #b3a0f1; --accent-hover: #c9bcf7; --accent-soft: #2a2440; --accent-ring: #8d78d2; }
+  :root[data-theme="system"][data-palette="amber"] { --accent: #e9bd68; --accent-hover: #f1ce8e; --accent-soft: #332b1c; --accent-ring: #b68b3a; }
+  :root[data-theme="system"][data-palette="graphite"] { --accent: #c0cad8; --accent-hover: #e0e6ef; --accent-soft: #282e37; --accent-ring: #8793a2; }
+}
+
+:root[data-platform="mac"] { --radius-control: 8px; --radius-card: 12px; }
+/* Windows and Linux use the larger minimums: 12px for secondary text, 14px for body. */
+:root[data-platform="win"] { --font-ui: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+:root[data-platform="win"], :root[data-platform="linux"] { --text-caption: 12px; --text-footnote: 13px; --text-body: 14px; --text-subheadline: 15px; --text-headline: 17px; --text-title: 24px; }
+:root[data-density="compact"] { --control-height: 28px; --control-height-sm: 26px; }
+:root[data-platform="win"] { --radius-control: 5px; --radius-card: 8px; }

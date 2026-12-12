@@ -1,0 +1,13 @@
+/* Buttons. */
+.button { display: inline-flex; min-height: var(--control-height); align-items: center; justify-content: center; gap: var(--space-2); padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--text); cursor: pointer; font-size: var(--font-size-md); font-weight: 620; transition: background-color 140ms ease-out, border-color 140ms ease-out, transform 140ms ease-out; }
+.button:hover:not(:disabled) { background: var(--surface-subtle); border-color: var(--soft); }
+.button:active:not(:disabled) { transform: translateY(1px); }
+.button-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.button-primary:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); color: var(--on-accent); }
+.button-quiet { border-color: transparent; background: transparent; color: var(--muted); }
+.button-quiet:hover:not(:disabled) { background: var(--surface-subtle); }
+.button-danger { border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); color: var(--danger); }
+.button-row, .page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.text-button, .plain-button, .quiet-action { padding: 5px 7px; border: 0; border-radius: 5px; background: transparent; color: var(--accent); cursor: pointer; font-size: var(--font-size-sm); font-weight: 650; }
+.text-button:hover, .plain-button:hover, .quiet-action:hover { background: var(--accent-soft); }
+.text-danger { color: var(--danger); }

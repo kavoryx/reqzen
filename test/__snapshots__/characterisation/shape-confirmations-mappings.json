@@ -1,0 +1,24 @@
+{
+  "confirmations": {
+    "env-1": {
+      "DELETE": "boolean",
+      "GET": "boolean",
+      "PATCH": "boolean",
+      "POST": "boolean",
+      "PUT": "boolean"
+    }
+  },
+  "mappings": [
+    {
+      "environmentId": "string",
+      "id": "string",
+      "lastError": "string",
+      "operationId": "string",
+      "segments": [
+        "string"
+      ],
+      "variableId": "string",
+      "workspaceId": "string"
+    }
+  ]
+}

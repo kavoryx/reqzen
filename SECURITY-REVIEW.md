@@ -39,9 +39,17 @@ GitHub Dependency Review is not enabled because this repository's dependency gra
 
 ## 2026-11-23 application and supply-chain follow-up
 
-The desktop request policy now rejects remote plaintext HTTP and permits HTTP only for
-enabled loopback environments. Token acquisition is also limited to HTTPS or loopback
-HTTP, including token endpoints that use Basic or Bearer credentials.
+The desktop request policy allows plain HTTP to any host so developers can test local and
+development servers without TLS (policy clarified 2026-12; an earlier note here said remote
+plaintext HTTP was rejected, which did not match the code or the README). Token acquisition
+follows the same rule. Sending credentials or sensitive data over HTTP needs a confirmation,
+which an environment can remember with its "trust plain HTTP" option. Unchanged safeguards:
+requests must use the selected environment's exact origin, link-local, metadata, multicast,
+reserved and unspecified addresses are blocked, DNS results are pinned for the connection,
+redirects are not followed, and responses are limited in size and time. A separate
+per-environment option accepts an invalid (for example self-signed) HTTPS certificate for
+that environment's own origin only; it is off by default and every response that used it
+carries an "invalid-certificate-accepted" warning.
 
 Release builds now require code signing. Windows installer signing is enabled, and
 the default macOS build no longer disables signing or notarization.

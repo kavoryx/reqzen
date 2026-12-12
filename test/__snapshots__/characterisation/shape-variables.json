@@ -1,0 +1,10 @@
+[
+  {
+    "byEnvironment": {
+      "env-1": "string"
+    },
+    "id": "string",
+    "name": "string",
+    "value": "string"
+  }
+]

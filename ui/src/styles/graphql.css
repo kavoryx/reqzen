@@ -1,0 +1,65 @@
+/* GraphQL request builder (step S27). */
+.gql-builder { display: grid; gap: var(--space-3); margin: var(--space-3) 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+.gql-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.gql-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+@media (min-width: 1100px) { .gql-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); } }
+.gql-col { display: grid; align-content: start; gap: var(--space-2); min-width: 0; }
+.gql-col h4 { margin: 0; color: var(--muted); font-size: var(--font-size-sm); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.gql-arguments { display: grid; gap: var(--space-2); }
+.gql-arg { display: grid; gap: 4px; }
+.gql-arg-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.gql-arg-label code, .gql-node-type { color: var(--muted); font-size: var(--font-size-2xs); }
+.gql-default, .gql-hint { color: var(--muted); font-size: var(--font-size-2xs); }
+.gql-field { display: grid; gap: 2px; margin: 4px 0 4px 10px; }
+.gql-input { border-left: 2px solid var(--border); padding-left: 8px; }
+.gql-input summary { cursor: pointer; }
+.gql-list { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; }
+.gql-list-row { display: flex; align-items: flex-start; gap: 6px; }
+.gql-list-row > :first-child { flex: 1; min-width: 0; }
+.gql-error { color: var(--danger); font-size: var(--font-size-2xs); }
+.gql-warning { margin: 0; color: var(--warn); font-size: var(--font-size-sm); }
+.gql-note { margin: 0; color: var(--muted); font-size: var(--font-size-sm); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gql-empty { margin: 0; color: var(--muted); font-size: var(--font-size-sm); }
+.gql-preview { margin: 0; max-height: 280px; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+.gql-document textarea, .gql-variables textarea { width: 100%; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.gql-document-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: 6px; }
+.gql-selection { display: grid; gap: var(--space-2); }
+.gql-tree, .gql-tree ul { margin: 0; padding: 0; list-style: none; }
+.gql-node { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 26px; cursor: pointer; }
+.gql-node-name { font-weight: 500; }
+.gql-cost { margin: 0; color: var(--muted); font-size: var(--font-size-2xs); }
+.gql-problems { margin: 0; padding: 8px 12px 8px 28px; border: 1px solid var(--danger); border-radius: var(--radius-control); color: var(--danger); font-size: var(--font-size-sm); }
+
+/* Result view (S29) */
+.gql-result { display: grid; gap: var(--space-2); margin-bottom: var(--space-2); }
+.gql-result-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.gql-result-badge { border-radius: 5px; padding: 3px 8px; font-size: var(--font-size-2xs); font-weight: 750; }
+.gql-result-badge.success { background: var(--success-soft); color: var(--success); }
+.gql-result-badge.partial { background: var(--warn-soft); color: var(--warn); }
+.gql-result-badge.failed { background: var(--danger-soft); color: var(--danger); }
+.gql-result-errors { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.gql-result-errors li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: var(--font-size-sm); }
+.gql-result-errors code, .gql-result-code { color: var(--muted); font-size: var(--font-size-2xs); }
+.gql-result-tree { margin: 0; padding: 0 0 0 14px; list-style: none; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.gql-result-data > .gql-result-tree { padding-left: 0; }
+.gql-result-leaf { display: flex; gap: 8px; }
+.gql-result-key { color: var(--muted); }
+.gql-result-value.null { color: var(--muted); font-style: italic; }
+
+/* Settings: cost warning thresholds (S30) */
+.settings-number-grid { display: grid; gap: var(--space-3); }
+.settings-number { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.settings-number small { display: block; color: var(--muted); font-size: var(--font-size-sm); }
+.settings-number input { width: 110px; }
+
+/* Live schema and drift (S31) */
+.gql-schema-panel { border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); margin-top: var(--space-2); }
+.gql-schema-panel summary { cursor: pointer; font-weight: 600; }
+.gql-drift { display: grid; gap: var(--space-3); margin-top: var(--space-2); }
+.gql-drift-block h5 { margin: 0 0 4px; font-size: var(--font-size-sm); }
+.gql-drift-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.gql-drift-list li { display: flex; gap: 8px; align-items: baseline; font-size: var(--font-size-sm); }
+.gql-drift-badge { border-radius: 5px; padding: 1px 6px; font-size: var(--font-size-2xs); font-weight: 750; white-space: nowrap; }
+.gql-drift-breaking .gql-drift-badge { background: var(--danger-soft); color: var(--danger); }
+.gql-drift-non-breaking .gql-drift-badge { background: var(--success-soft); color: var(--success); }
+.gql-drift-info .gql-drift-badge { background: var(--warn-soft); color: var(--warn); }

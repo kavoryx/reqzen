@@ -1,0 +1,45 @@
+{
+  "acceptAllIncompleteContracts": "boolean",
+  "acceptedIncompleteServices": [
+    "empty"
+  ],
+  "apiSearch": {
+    "instructions": "string"
+  },
+  "columnWidths": "null",
+  "density": "string",
+  "graphqlGuards": {
+    "aliases": "number",
+    "depth": "number",
+    "fields": "number"
+  },
+  "mode": "string",
+  "notifyWhenDone": "boolean",
+  "palette": "string",
+  "requestHistory": {
+    "maxEntries": "number",
+    "mode": "string",
+    "restoreLastExecution": "boolean",
+    "retentionDays": "number"
+  },
+  "restoreLastSession": "boolean",
+  "settingsOrder": [
+    "string"
+  ],
+  "shortcuts": {
+    "command": "string",
+    "find": "string",
+    "newRequest": "string",
+    "send": "string",
+    "settings": "string",
+    "snapshot": "string"
+  },
+  "showHeaderParameters": "boolean",
+  "sidebar": {
+    "favouritesCollapsed": "boolean",
+    "recentCollapsed": "boolean"
+  },
+  "textScale": "number",
+  "useAccessTokenByDefault": "boolean",
+  "wrapText": "boolean"
+}

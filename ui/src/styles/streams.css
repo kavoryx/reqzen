@@ -1,0 +1,23 @@
+/* Streams dialog (step S62). Shared tokens only. Direction is always a word (sent, received), never colour alone. */
+.stream-dialog { width: min(880px, 100%); }
+.stream-body { display: grid; gap: 14px; }
+.stream-form { display: grid; gap: 10px; }
+.stream-options { display: grid; gap: 8px; }
+.stream-actions, .stream-toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+.stream-problems { border: 1px solid var(--danger); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; }
+.stream-problems p { margin: 0; }
+.stream-status { margin: 0; font-weight: 600; }
+.stream-note { margin: 0; color: var(--muted); font-size: var(--font-size-sm); }
+.stream-live { display: grid; gap: 8px; }
+.stream-events { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
+.stream-event { display: grid; grid-template-columns: 96px 88px 1fr; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--border); align-items: start; }
+.stream-event:last-child { border-bottom: 0; }
+.stream-event time { color: var(--muted); font-family: var(--font-mono); font-size: var(--font-size-xs); }
+.stream-kind { font-size: var(--font-size-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.stream-event pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: var(--font-size-sm); }
+.stream-event small { grid-column: 3; color: var(--muted); }
+.stream-error pre { color: var(--danger); }
+.stream-composer { display: grid; gap: 8px; }
+
+.stream-schema { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin: 0; display: grid; gap: 10px; }
+.stream-schema legend { padding: 0 6px; font-size: var(--font-size-sm); color: var(--muted); }

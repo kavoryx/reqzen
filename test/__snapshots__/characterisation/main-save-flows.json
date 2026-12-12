@@ -1,0 +1,252 @@
+{
+  "confirmationsRequired": {
+    "value": {
+      "required": true
+    }
+  },
+  "confirmationsSave": {
+    "value": {
+      "environments": [
+        {
+          "enabled": true,
+          "environmentId": "yours:<uuid>",
+          "methods": {
+            "DELETE": true,
+            "GET": true,
+            "PATCH": true,
+            "POST": true,
+            "PUT": true
+          },
+          "name": "Lab",
+          "production": true
+        }
+      ],
+      "ok": true
+    }
+  },
+  "customBad": {
+    "value": {
+      "ok": false,
+      "problems": [
+        "Name the request so you can find it again.",
+        "Choose a method: GET, POST, PUT, PATCH or DELETE.",
+        "Enter the address, or a path such as /v1/items."
+      ]
+    }
+  },
+  "customSave": {
+    "value": {
+      "ok": true,
+      "requests": [
+        {
+          "auth": "none",
+          "authKey": "",
+          "authValue": "",
+          "body": {
+            "fields": [],
+            "file": null,
+            "format": "text",
+            "mediaType": "",
+            "mode": "none",
+            "multipartFields": [],
+            "query": "",
+            "value": "",
+            "variables": "{}"
+          },
+          "headers": [],
+          "id": "req:<uuid>",
+          "method": "GET",
+          "name": "Health",
+          "query": [],
+          "url": "/health"
+        }
+      ]
+    }
+  },
+  "envAfter": {
+    "value": {
+      "hidden": [],
+      "order": [
+        "yours:<uuid>"
+      ],
+      "overrides": {},
+      "yours": []
+    }
+  },
+  "envDelete": {
+    "value": {
+      "ok": true,
+      "yours": []
+    }
+  },
+  "envEdit": {
+    "value": {
+      "ok": true,
+      "yours": [
+        {
+          "baseUrl": "https://lab.example.test",
+          "enabled": true,
+          "id": "yours:<uuid>",
+          "name": "Lab",
+          "production": true,
+          "trustPlainHttp": true
+        }
+      ]
+    }
+  },
+  "envList": {
+    "value": {
+      "hidden": [],
+      "order": [],
+      "overrides": {},
+      "yours": [
+        {
+          "baseUrl": "https://lab.example.test",
+          "enabled": true,
+          "id": "yours:<uuid>",
+          "name": "Lab",
+          "production": true,
+          "trustPlainHttp": true
+        }
+      ]
+    }
+  },
+  "envOrder": {
+    "value": {
+      "ids": [
+        "yours:<uuid>"
+      ],
+      "ok": true
+    }
+  },
+  "envSave": {
+    "value": {
+      "ok": true,
+      "yours": [
+        {
+          "baseUrl": "http://lab.example.test:8080",
+          "enabled": true,
+          "id": "yours:<uuid>",
+          "name": "Lab",
+          "production": false
+        }
+      ]
+    }
+  },
+  "envSaveBad": {
+    "value": {
+      "ok": false,
+      "problems": [
+        "Name is required.",
+        "The address must use http:// or https://."
+      ]
+    }
+  },
+  "libraryGet": {
+    "value": {
+      "library": {
+        "collections": [],
+        "favourites": [],
+        "hiddenApis": []
+      }
+    }
+  },
+  "payloadBad": {
+    "value": {
+      "ok": false,
+      "problems": [
+        "The payload is not valid JSON."
+      ]
+    }
+  },
+  "payloadSave": {
+    "value": {
+      "ok": true,
+      "payloads": {
+        "op-1": "{\"name\":\"x\"}"
+      }
+    }
+  },
+  "prefSave": {
+    "value": {
+      "ok": true,
+      "preferences": {
+        "acceptAllIncompleteContracts": false,
+        "acceptedIncompleteServices": [],
+        "apiSearch": {
+          "instructions": "Prioritize the requested action and its matching HTTP method.\nDistinguish collection requests (\"all\" or \"list\") from single-resource requests (\"one\", \"single\", or \"by ID\").\nMatch the requested entity and API version to the operation path.\n\nEquivalent entity names (optional; one comma-separated or =-separated group per line):"
+        },
+        "columnWidths": null,
+        "density": "comfortable",
+        "graphqlGuards": {
+          "aliases": 20,
+          "depth": 8,
+          "fields": 200
+        },
+        "mode": "dark",
+        "notifyWhenDone": true,
+        "palette": "teal",
+        "requestHistory": {
+          "maxEntries": 2000,
+          "mode": "local",
+          "restoreLastExecution": true,
+          "retentionDays": 30
+        },
+        "restoreLastSession": true,
+        "settingsOrder": [
+          "appearance",
+          "shortcuts",
+          "api-search",
+          "contracts",
+          "environments",
+          "tokens",
+          "variables",
+          "ai",
+          "scan-rules",
+          "documentation",
+          "privacy"
+        ],
+        "shortcuts": {
+          "command": "Mod+K",
+          "find": "Mod+F",
+          "newRequest": "Mod+N",
+          "send": "Mod+Enter",
+          "settings": "Mod+,",
+          "snapshot": "Mod+O"
+        },
+        "showHeaderParameters": false,
+        "sidebar": {
+          "favouritesCollapsed": false,
+          "recentCollapsed": false
+        },
+        "textScale": 110,
+        "useAccessTokenByDefault": true,
+        "wrapText": false
+      }
+    }
+  },
+  "variableBad": {
+    "value": {
+      "ok": false,
+      "problems": [
+        "Name must start with a letter and use only letters, digits, _, . or - (up to 40 characters).",
+        "Enter a value, or a value for at least one environment."
+      ]
+    }
+  },
+  "variableSave": {
+    "value": {
+      "ok": true,
+      "variables": [
+        {
+          "byEnvironment": {
+            "yours:<uuid>": "item-2"
+          },
+          "id": "var:<uuid>",
+          "name": "itemId",
+          "value": "item-1"
+        }
+      ]
+    }
+  }
+}

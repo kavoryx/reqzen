@@ -1,0 +1,22 @@
+{
+  "environments": [
+    {
+      "baseUrl": "string",
+      "enabled": "boolean",
+      "id": "string",
+      "name": "string",
+      "production": "boolean"
+    }
+  ],
+  "order": {
+    "ids": [
+      "string"
+    ],
+    "schemaVersion": "number"
+  },
+  "overrides": {
+    "env-1": {
+      "baseUrl": "string"
+    }
+  }
+}

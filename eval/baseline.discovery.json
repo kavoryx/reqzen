@@ -1,0 +1,13 @@
+{
+  "provider": "discovery",
+  "model": "",
+  "maxDrop": 0.02,
+  "cases": 41,
+  "values": {
+    "top1": 1,
+    "top3": 1,
+    "planOrder": 0.8889,
+    "bindingF1": 0.9565,
+    "refusal": 1
+  }
+}

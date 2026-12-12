@@ -1,0 +1,145 @@
+{
+  "kind": "graphql",
+  "name": "Spring Boot GraphQL (Netflix DGS)",
+  "schema": {
+    "fileExtensions": [
+      ".graphqls",
+      ".graphql",
+      ".gqls"
+    ],
+    "includePaths": [
+      "src/main/resources/**"
+    ],
+    "skipPathPattern": "(^|/)(src/test|test|tests|target|build)/",
+    "rootTypes": {
+      "query": "Query",
+      "mutation": "Mutation",
+      "subscription": "Subscription"
+    },
+    "honourExtendType": true,
+    "descriptionSources": [
+      "blockString",
+      "hashComment"
+    ],
+    "internalMarkers": [
+      {
+        "commentPattern": "(?i)(internal|service-to-service|do not wire this query into any ui)",
+        "visibility": "INTERNAL"
+      }
+    ]
+  },
+  "resolvers": {
+    "fileExtensions": [
+      ".java",
+      ".kt"
+    ],
+    "skipFilePattern": "(Test|IT)\\.(java|kt)$",
+    "classMarkers": [
+      "DgsComponent"
+    ],
+    "operations": [
+      {
+        "annotation": "DgsQuery",
+        "type": "query",
+        "fieldArgument": "field",
+        "fieldFallback": "methodName"
+      },
+      {
+        "annotation": "DgsMutation",
+        "type": "mutation",
+        "fieldArgument": "field",
+        "fieldFallback": "methodName"
+      },
+      {
+        "annotation": "DgsSubscription",
+        "type": "subscription",
+        "fieldArgument": "field",
+        "fieldFallback": "methodName"
+      }
+    ],
+    "fieldFetchers": [
+      {
+        "annotation": "DgsData",
+        "parentTypeArgument": "parentType",
+        "fieldArgument": "field",
+        "fieldFallback": "methodName"
+      }
+    ],
+    "fieldConstantResolution": {
+      "holder": "DgsConstants",
+      "queryPrefix": "QUERY",
+      "typeNamePattern": "<TYPE>.TYPE_NAME",
+      "nameTransform": "lowerFirst"
+    },
+    "argumentAnnotations": [
+      {
+        "annotation": "InputArgument",
+        "nameArgument": "name",
+        "nameFallback": "parameterName"
+      }
+    ],
+    "nullabilityAnnotations": {
+      "required": [
+        "NonNull",
+        "NotNull"
+      ],
+      "optional": [
+        "Nullable"
+      ]
+    },
+    "permissions": [
+      {
+        "annotation": "PreAuthorize",
+        "valuePatterns": [
+          "hasPermission\\('([^']+)'\\)",
+          "hasAuthority\\('([^']+)'\\)",
+          "hasRole\\('([^']+)'\\)"
+        ],
+        "dynamicPatterns": [
+          "hasComputedPermission\\(\\)"
+        ]
+      }
+    ],
+    "dataLoaderMarkers": [
+      "DgsDataLoader"
+    ],
+    "deprecatedMarkers": [
+      "Deprecated"
+    ],
+    "visibilityMarkers": [
+      {
+        "annotation": "Hidden",
+        "visibility": "HIDDEN"
+      }
+    ],
+    "docSources": [
+      "javadoc"
+    ]
+  },
+  "endpoint": {
+    "defaultPath": "/graphql",
+    "propertyKeys": [
+      "spring.graphql.http.path",
+      "dgs.graphql.path"
+    ],
+    "propertyFiles": [
+      "application.yml",
+      "application.yaml",
+      "application.properties",
+      "application-*.yml"
+    ],
+    "tryTrailingSlash": true
+  },
+  "transport": {
+    "method": "POST",
+    "contentType": "application/json",
+    "bodyShape": "{query,variables,operationName}"
+  },
+  "selection": {
+    "defaultDepth": 2,
+    "autoUnwrap": [
+      "content"
+    ],
+    "maxFields": 200
+  }
+}

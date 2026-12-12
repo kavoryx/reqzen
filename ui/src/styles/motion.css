@@ -1,0 +1,6 @@
+/* Keyframes. */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(4px) scale(.99); } to { opacity: 1; transform: none; } }
+@keyframes slide-in { from { opacity: .82; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { from { opacity: 1; transform: translateX(0); } 70% { opacity: .65; } to { opacity: 0; transform: translateX(calc(100% + 24px)); } }

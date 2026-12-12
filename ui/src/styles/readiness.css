@@ -1,0 +1,52 @@
+/* Agent readiness screen (step S46). Shared tokens only. A grade is always a word as well as a colour. */
+.readiness-dialog { width: min(820px, 100%); }
+.readiness-body { display: grid; gap: var(--space-4); }
+.readiness-body h3 { margin: 0 0 var(--space-2); font-size: var(--font-size-md); }
+.readiness-empty, .readiness-note { color: var(--muted); font-size: var(--font-size-sm); margin: 0; }
+.readiness-summary { display: grid; gap: var(--space-3); }
+.readiness-score { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; }
+.readiness-score strong { font-size: 2rem; }
+.readiness-score.ready strong { color: var(--success); }
+.readiness-score.not-ready strong { color: var(--danger); }
+.readiness-summary label { display: grid; gap: 4px; font-size: var(--font-size-sm); }
+.readiness-services { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); font-size: var(--font-size-sm); }
+.readiness-services li { display: flex; justify-content: space-between; gap: var(--space-3); }
+.readiness-chip { padding: 1px 8px; border-radius: 999px; font-size: var(--font-size-xs); border: 1px solid var(--border-strong); background: var(--surface-subtle); white-space: nowrap; }
+.readiness-chip.ready { background: var(--success-soft); }
+.readiness-chip.work { background: var(--warn-soft); }
+.readiness-chip.not-ready { background: var(--danger-soft); border-color: var(--danger); }
+.readiness-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
+.readiness-table th, .readiness-table td { text-align: left; padding: 4px var(--space-2); border-bottom: 1px solid var(--border); vertical-align: top; }
+.readiness-table tr.selected { background: var(--accent-soft); }
+.readiness-link { border: 0; background: transparent; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-align: left; }
+.readiness-detail { display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.readiness-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.readiness-checks > li { display: grid; grid-template-columns: minmax(160px, 1fr) 120px auto; gap: var(--space-2); align-items: center; font-size: var(--font-size-sm); }
+.readiness-checks ul { grid-column: 1 / -1; margin: 0; padding-left: var(--space-4); color: var(--muted); }
+.readiness-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.readiness-suggestion { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius-card); background: var(--surface-subtle); }
+.readiness-suggestion header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-size: var(--font-size-sm); }
+.readiness-diff { margin: 0; padding: var(--space-2); overflow: auto; max-height: 240px; background: var(--surface); border-radius: var(--radius-control); font-size: var(--font-size-sm); white-space: pre-wrap; word-break: break-word; }
+
+/* Rule packs (step S47), Settings > Rule packs. Provenance is a word as well as a colour. */
+.rule-packs h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--font-size-md); }
+.rp-note { color: var(--muted); font-size: var(--font-size-sm); margin: 0; }
+.rp-problem { margin: 0; color: var(--text); font-weight: 600; }
+.rp-pack, .rp-review { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); margin-bottom: var(--space-2); }
+.rp-pack.broken { border-color: var(--danger); }
+.rp-pack header, .rp-review header { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; }
+.rp-chip { padding: 1px 8px; border-radius: 999px; font-size: var(--font-size-xs); border: 1px solid var(--border-strong); background: var(--surface-subtle); white-space: nowrap; }
+.rp-chip.verified { background: var(--success-soft); }
+.rp-chip.signed-untrusted { background: var(--warn-soft); }
+.rp-chip.unsigned { background: var(--warn-soft); }
+.rp-chip.tampered { background: var(--danger-soft); border-color: var(--danger); font-weight: 600; }
+.rp-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
+.rp-file, .rp-actions label { display: grid; gap: 4px; font-size: var(--font-size-sm); }
+.rp-problems { margin: 0; padding-left: var(--space-4); color: var(--text); font-weight: 600; }
+.rp-warnings { margin: 0; padding-left: var(--space-4); color: var(--muted); }
+.rp-results { padding: var(--space-2); border-radius: var(--radius-control); background: var(--surface-subtle); font-size: var(--font-size-sm); }
+.rp-results ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
+.rp-results li.bad { font-weight: 600; }
+.rp-registry { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.rp-registry li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); }
+.rp-registry small { display: block; color: var(--muted); }
