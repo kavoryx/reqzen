@@ -71,6 +71,11 @@ test('summary: markup, tables, mentions and newlines in report text cannot chang
   assert.equal(text.split('\n').filter((l) => l.startsWith('| s2')).length, 1, 'the row stays one line');
 });
 
+test('summary: a backslash before a table separator cannot escape the separator escape', () => {
+  assert.equal(lib.md('a\\|b'), 'a\\\\\\|b');
+  assert.equal(lib.md(`${'a'.repeat(299)}\\`), `${'a'.repeat(299)}\\\\`);
+});
+
 test('summary: a long report is capped in rows and in size', () => {
   const steps = Array.from({ length: 200 }, (_, i) => ({ id: `s${i}`, method: 'GET', path: `/p/${'x'.repeat(250)}`, status: 200, outcome: 'passed', message: 'y'.repeat(250) }));
   const text = lib.buildSummary({ run: run({ iterations: [{ index: 1, status: 'passed', steps }] }), drift: null, exit: 0 });

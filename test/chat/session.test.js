@@ -30,6 +30,14 @@ function make(over = {}) {
 }
 const view = (r) => { assert.equal(r.ok, true, JSON.stringify(r)); return r.session; };
 
+test('default session IDs use independent random bytes and remain valid transcript IDs', async () => {
+  const service = createChatService({ getOperations: () => [], now: () => 1 });
+  const first = view(await service.start()).sessionId;
+  const second = view(await service.start()).sessionId;
+  assert.match(first, /^chat-[0-9a-f]{32}$/);
+  assert.notEqual(first, second);
+});
+
 async function toApproval(h) {
   const s0 = view(await h.service.start());
   let s = view(await h.service.send(s0.sessionId, 'list the orders, then cancel the first one'));

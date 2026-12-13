@@ -51,6 +51,9 @@ test('the chat dock, the command palette and a confirmation dialog have no serio
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+j' : 'Control+j');
   await expect(page.getByRole('complementary', { name: 'Chat' })).toBeVisible();
   await axe(page, 'Chat dock');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await axe(page, 'Chat dock (dark)');
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Open command palette/ }).click();
   const palette = page.getByRole('dialog', { name: 'Command palette' });

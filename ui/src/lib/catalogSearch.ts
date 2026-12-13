@@ -10,19 +10,23 @@ export interface SearchCandidate {
 
 /** One searchable record per operation. Built once per catalog, not per keystroke. */
 export function buildSearchCandidates(operations: Operation[], definitions: CustomFieldDefinition[] = []): SearchCandidate[] {
-  return operations.map((operation) => ({
-    id: operation.operationId,
-    method: kindLabel(operation),
-    path: operation.pathTemplate,
-    summary: operation.summary || '',
-    description: operation.description || '',
-    service: operation.serviceName,
-    version: operation.contractVersion || '',
-    metadata: [graphqlSearchText(operation), ...definitions.map((field) => {
+  return operations.map((operation) => {
+    let metadata = graphqlSearchText(operation);
+    for (const field of definitions) {
       const value = operation.customFields?.[field.key];
-      return value ? `${field.label} ${value}` : '';
-    })].filter(Boolean).join(' '),
-  }));
+      if (value) metadata += `${metadata ? ' ' : ''}${field.label} ${value}`;
+    }
+    return {
+      id: operation.operationId,
+      method: kindLabel(operation),
+      path: operation.pathTemplate,
+      summary: operation.summary || '',
+      description: operation.description || '',
+      service: operation.serviceName,
+      version: operation.contractVersion || '',
+      metadata,
+    };
+  });
 }
 
 const haystacks = new WeakMap<Operation, { fields: unknown; text: string }>();

@@ -61,7 +61,7 @@ function exitFor(codes) {
 }
 
 // --- Markdown ------------------------------------------------------------------------------------------------------------------------
-const md = (value) => String(value == null ? '' : value).replace(/[\r\n]+/g, ' ').replace(/\|/g, '\\|').replace(/`/g, "'").replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@/g, '@\u200b').slice(0, 300);
+const md = (value) => String(value == null ? '' : value).slice(0, 300).replace(/[\r\n]+/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/`/g, "'").replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@/g, '@\u200b');
 const word = { passed: 'Passed', failed: 'Failed', blocked: 'Blocked', skipped: 'Skipped' };
 
 function runSection(run) {
