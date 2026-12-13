@@ -32,7 +32,8 @@ test('by default the bars are solid (the tests force "none"), and the app report
 test('with a material the top bar and sidebar are see-through, but the work area stays solid', async () => {
   const page = await start({ REQZEN_MATERIAL: 'vibrancy' });
   await expect(page.locator('html')).toHaveAttribute('data-material', 'vibrancy');
-  expect(await alpha(page, '.topbar')).toBeLessThan(1);
+  // Wait for the material CSS to be applied; computed alpha may not update immediately
+  await expect.poll(async () => await alpha(page, '.topbar'), { timeout: 5000 }).toBeLessThan(1);
   expect(await alpha(page, '.main-content')).toBe(1);
 });
 
