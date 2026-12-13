@@ -36,7 +36,7 @@ visual regressions on those platforms are not checked.
 
 - Wait for what the screen shows (`expect(...).toBeVisible()`), never for a fixed time. The one fixed wait is in `launchApp` after a window resize.
 - Each test starts its own app and profile, and removes them at the end. Tests never share state.
-- The performance test disables renderer background throttling for its window so its frame timings remain comparable if the window is covered; production behavior is unchanged.
+- The performance test measures input through the corresponding search-state update, not animation frames, which the OS may throttle when a window is covered. It searches across all 10,000 operations.
 - Native dialogs are replaced by `launched.chooseFile(...)` / `chooseFolder(...)`; do not click real dialogs.
 - No real network and no real credentials. Add a fixture server instead.
 - Prefer roles and visible labels over CSS classes. A few classes (`.operation-row`, `.response-status`, `.response-body`) are used where the screen has no label; if you rename one, update the spec.

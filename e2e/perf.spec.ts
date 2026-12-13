@@ -26,8 +26,6 @@ test('the app starts, opens 10,000 operations and keeps typing in the search res
   const started = Date.now();
   launched = await launchApp({ size: { width: 1440, height: 1000 } });
   const { page } = launched;
-  // Measure foreground-equivalent frame timing even if another window covers the test app.
-  await launched.app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(false); });
   await expect(page.getByRole('button', { name: /Open a snapshot/i })).toBeVisible();
   const coldStart = Date.now() - started;
 
@@ -37,12 +35,17 @@ test('the app starts, opens 10,000 operations and keeps typing in the search res
   await expect(page.locator('.operation-row').first()).toBeVisible({ timeout: 30000 });
   const catalogReady = Date.now() - opening;
 
+  await page.getByRole('button', { name: /^All services/ }).click();
+  await expect(page.locator('.operation-list-head p')).toContainText('10000 operations');
   const search = page.locator('.catalog-command textarea');
+  const headerSearch = page.getByRole('textbox', { name: 'Search APIs', exact: true });
   const typed: number[] = [];
+  let query = '';
   for (const letter of 'order') {
     const t = Date.now();
+    query += letter;
     await search.pressSequentially(letter);
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(headerSearch).toHaveValue(query);
     typed.push(Date.now() - t);
   }
   const rows = await page.locator('.operation-row').count();

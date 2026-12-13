@@ -92,7 +92,7 @@ test('a custom GraphQL request is restored from history with its variables', asy
   await expect(badge()).toHaveText('Success');
   await launched.page.getByRole('button', { name: 'Close request' }).click();
   await openField('orders');
-  await expect(builder.getByLabel('GraphQL document')).toHaveValue(/query Orders\(\$customerId/);
+  await expect(builder.getByRole('textbox', { name: 'GraphQL document' })).toHaveValue(/query Orders\(\$customerId/);
   await expect(builder.getByLabel('Variables (JSON)')).toHaveValue(/"customerId":\s*"c1"/);
   await launched.page.getByRole('button', { name: /^Send/ }).click();
   await expect.poll(() => received.length).toBe(2);

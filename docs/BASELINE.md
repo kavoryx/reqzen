@@ -51,7 +51,8 @@ the numbers below.
 
 To refresh the baseline after a deliberate change: `npm run bench:write`.
 
-Measured in the real app (macOS arm64, Electron, 10,000 operations, `e2e/perf.spec.ts`)
+Historical measurements in the real app (macOS arm64, Electron, 10,000 operations, `e2e/perf.spec.ts`).
+These predate the change to measure search-state updates across all services rather than animation frames in the initially selected service.
 - Cold start to the Home screen: 1,042 ms (budget 3,000 ms)
 - Opening the 10,000-operation snapshot to the first catalog row: 233 ms
 - Typing "order" in the catalog search, per keystroke including rendering: 64, 33, 38, 45 and 35 ms
