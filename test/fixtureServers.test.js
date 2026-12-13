@@ -34,6 +34,8 @@ test('fixture servers bind to loopback on a free port and behave as documented',
     const t = Date.now();
     assert.equal((await call(s, 'GET', '/?ms=200')).status, 200);
     assert.ok(Date.now() - t >= 190);
+    assert.equal((await call(s, 'GET', '/?ms=Infinity')).status, 400);
+    assert.equal((await call(s, 'GET', '/?ms=1.5')).status, 400);
 
     assert.equal((await call(f, 'GET', '/status/503')).status, 503);
     assert.equal((await call(f, 'GET', '/anything')).status, 500);
@@ -44,5 +46,8 @@ test('fixture servers bind to loopback on a free port and behave as documented',
     assert.equal(big.large.totalBytes, 3 * 1024 * 1024);
     assert.equal(big.body.length, 1024 * 1024);
     require('node:fs').unlinkSync(big.large.file);
+    assert.equal((await call(l, 'GET', '/?bytes=Infinity')).status, 400);
+    assert.equal((await call(l, 'GET', '/?bytes=1.5')).status, 400);
+    assert.equal((await call(l, 'GET', '/?bytes=-1')).body.length, 1);
   } finally { await Promise.all(servers.map((x) => x.close())); }
 });

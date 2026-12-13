@@ -4,7 +4,10 @@ const { listen, runStandalone } = require('./_start');
 
 function start() {
   const server = http.createServer((req, res) => {
-    const bytes = Math.min(20 * 1024 * 1024, Math.max(1, Number(new URL(req.url, 'http://x').searchParams.get('bytes')) || 3 * 1024 * 1024));
+    let bytes = Number(new URL(req.url, 'http://x').searchParams.get('bytes')) || 3 * 1024 * 1024;
+    if (!Number.isSafeInteger(bytes)) { res.writeHead(400); res.end('Invalid byte count'); return; }
+    if (bytes < 1) bytes = 1;
+    if (bytes > 20 * 1024 * 1024) bytes = 20 * 1024 * 1024;
     res.writeHead(200, { 'content-type': 'text/plain', 'content-length': bytes });
     res.end(Buffer.alloc(bytes, 'a'));
   });

@@ -49,6 +49,7 @@ async function start(production = false) {
   await launched.chooseFile(file);
   await launched.page.getByRole('button', { name: /Open a snapshot/i }).click();
   await expect(launched.page.locator('.operation-row').first()).toBeVisible();
+  await expect(launched.page.getByLabel('Active environment')).toHaveValue('env-fixture');
 }
 test.afterEach(async () => {
   await launched.close();

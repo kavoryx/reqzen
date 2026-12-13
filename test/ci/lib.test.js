@@ -65,7 +65,8 @@ test('summary: markup, tables, mentions and newlines in report text cannot chang
   const evil = run({ flow: { name: 'x | y\n@everyone <script>alert(1)</script> `code`' } });
   evil.iterations[0].steps[1].message = 'a | b\n| fake | row |\n@octocat <img src=x onerror=1>';
   const text = lib.buildSummary({ run: evil, drift: null, exit: 1 });
-  assert.doesNotMatch(text, /<script>|<img/);
+  assert.equal(text.toLowerCase().includes('<script>'), false);
+  assert.equal(text.toLowerCase().includes('<img'), false);
   assert.doesNotMatch(text, /@everyone|@octocat/);
   assert.doesNotMatch(text, /\n\| fake \| row \|/);
   assert.equal(text.split('\n').filter((l) => l.startsWith('| s2')).length, 1, 'the row stays one line');

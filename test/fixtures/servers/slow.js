@@ -4,7 +4,10 @@ const { listen, runStandalone } = require('./_start');
 
 function start() {
   const server = http.createServer((req, res) => {
-    const ms = Math.min(60000, Math.max(0, Number(new URL(req.url, 'http://x').searchParams.get('ms')) || 1500));
+    let ms = Number(new URL(req.url, 'http://x').searchParams.get('ms')) || 1500;
+    if (!Number.isSafeInteger(ms)) { res.writeHead(400); res.end('Invalid delay'); return; }
+    if (ms < 0) ms = 0;
+    if (ms > 60000) ms = 60000;
     const timer = setTimeout(() => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"slow":true}'); }, ms);
     req.on('close', () => clearTimeout(timer));
   });
