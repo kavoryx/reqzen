@@ -86,16 +86,19 @@ test('activation counters are off by default, can be turned on and viewed, and C
   const toggle = launched.page.getByRole('checkbox', { name: /Count my first steps/ });
   await expect(toggle).not.toBeChecked();
   await expect(launched.page.getByText('Seconds to first successful call')).toHaveCount(0);
-  await toggle.check();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
   await expect(launched.page.getByText('Seconds to first successful call')).toBeVisible();
   await expect(launched.page.getByRole('button', { name: 'Copy as JSON' })).toBeVisible();
   await launched.page.getByRole('button', { name: 'Clear', exact: true }).click();
   // Clear deletes everything that was kept and switches counting off, so nothing is left running by accident.
   await expect(toggle).not.toBeChecked();
   await expect(launched.page.getByText('Seconds to first successful call')).toHaveCount(0);
-  await toggle.check();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
   await expect(launched.page.getByText('Seconds to first successful call')).toBeVisible();
-  await toggle.uncheck();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
   await expect(launched.page.getByText('Seconds to first successful call')).toHaveCount(0);
   expect(nonLoopback).toEqual([]);
 });

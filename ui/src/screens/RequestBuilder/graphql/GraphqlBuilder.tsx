@@ -75,15 +75,6 @@ export function GraphqlBuilder({ operation, schema, body, onBody, onBlockers, gu
   useEffect(() => { onBlockers(blockerKey ? blockerKey.split('\n') : []); }, [blockerKey, onBlockers]);
   useEffect(() => () => onBlockers([]), [onBlockers]);
 
-  // Write the request body whenever the document or variables change.
-  const variablesForBody = customQuery === null ? JSON.stringify(typed.variables) : (() => { try { return JSON.stringify(JSON.parse(variablesText || '{}')); } catch { return '{}'; } })();
-  useEffect(() => {
-    const key = `${query}\u0000${variablesForBody}`;
-    lastEmitted.current = key;
-    onBody({ ...body, mode: 'graphql', mediaType: 'application/json', format: 'json', query, variables: variablesForBody });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- body is the thing being written
-  }, [query, variablesForBody]);
-
   // A request restored from history arrives from outside: adopt it as a custom document.
   useEffect(() => {
     if (body.mode !== 'graphql' || !body.query.trim()) return;
@@ -92,6 +83,15 @@ export function GraphqlBuilder({ operation, schema, body, onBody, onBlockers, gu
     try { setVariablesText(JSON.stringify(JSON.parse(body.variables || '{}'), null, 2)); } catch { setVariablesText(body.variables || '{}'); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [body.query, body.variables]);
+
+  // Write the request body after checking the previous emission, so its acknowledgement is not mistaken for a restore.
+  const variablesForBody = customQuery === null ? JSON.stringify(typed.variables) : (() => { try { return JSON.stringify(JSON.parse(variablesText || '{}')); } catch { return '{}'; } })();
+  useEffect(() => {
+    const key = `${query}\u0000${variablesForBody}`;
+    lastEmitted.current = key;
+    onBody({ ...body, mode: 'graphql', mediaType: 'application/json', format: 'json', query, variables: variablesForBody });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- body is the thing being written
+  }, [query, variablesForBody]);
 
   const guardWarnings = useMemo(() => evaluateGuards(measureDocument(query), guards), [query, guards]);
   const pagination = useMemo(() => detectPagination(info, schema), [info, schema]);

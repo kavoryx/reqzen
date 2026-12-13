@@ -3,7 +3,9 @@ import { launchApp, type LaunchedApp } from './helpers/launchApp';
 import { makeWorkspace, type Workspace } from './helpers/workspace';
 import { openFixtureCatalog, openOperation } from './helpers/journey';
 
-// Home, Catalog, Builder and Settings, in light and dark, at two window sizes. Baselines live in e2e/baselines/<platform>/.
+// Home, Catalog, Builder and Settings, in light and dark, at two window sizes.
+test.skip(process.platform !== 'darwin', 'Visual baselines are maintained only for macOS.');
+
 const SIZES = [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }];
 const THEMES = ['light', 'dark'] as const;
 

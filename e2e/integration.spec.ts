@@ -43,7 +43,8 @@ test('the notification switch is on by default and the choice is saved', async (
   await page.getByRole('button', { name: 'Settings' }).first().click();
   const box = page.getByRole('checkbox', { name: /Notify me when work finishes/ });
   await expect(box).toBeChecked();
-  await box.uncheck();
+  await box.click();
+  await expect(box).not.toBeChecked();
   const file = path.join(launched.userData, 'preferences.json');
   await expect.poll(() => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).notifyWhenDone : undefined)).toBe(false);
 });

@@ -9,17 +9,31 @@ test.afterEach(async () => { await launched?.close(); launched = undefined; });
 
 const bounds = () => launched!.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
 
+async function expectInitialSize(actual: { width: number; height: number }, requested: { width: number; height: number }) {
+  if (process.platform !== 'win32') {
+    expect(actual.width).toBe(requested.width);
+    expect(actual.height).toBe(requested.height);
+    return;
+  }
+  const workArea = await launched!.app.evaluate(({ BrowserWindow, screen }) => screen.getDisplayMatching(BrowserWindow.getAllWindows()[0].getBounds()).workArea);
+  // Windows can constrain initial bounds to the work area and round the native frame at fractional display scales.
+  expect(Math.abs(actual.width - Math.max(1024, Math.min(requested.width, workArea.width)))).toBeLessThanOrEqual(5);
+  expect(Math.abs(actual.height - Math.max(520, Math.min(requested.height, workArea.height)))).toBeLessThanOrEqual(5);
+}
+
 test('the window opens at the saved size, and moving or resizing it is saved', async () => {
   launched = await launchApp({ seed: (userData) => fs.writeFileSync(path.join(userData, 'window-state.json'), JSON.stringify({ width: 1111, height: 777, x: 80, y: 90 })) });
   await expect(launched.page.getByRole('heading', { level: 1 })).toBeVisible();
   const first = await bounds();
-  expect(first.width).toBe(1111);
-  expect(first.height).toBe(777);
+  await expectInitialSize(first, { width: 1111, height: 777 });
   await launched.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1234, 801));
+  const resized = await bounds();
+  expect(Math.abs(resized.width - 1234)).toBeLessThanOrEqual(process.platform === 'win32' ? 5 : 0);
+  expect(Math.abs(resized.height - 801)).toBeLessThanOrEqual(process.platform === 'win32' ? 5 : 0);
   const file = path.join(launched.userData, 'window-state.json');
-  await expect.poll(() => JSON.parse(fs.readFileSync(file, 'utf8')).width, { timeout: 5000 }).toBe(1234);
+  await expect.poll(() => JSON.parse(fs.readFileSync(file, 'utf8')).width, { timeout: 5000 }).toBe(resized.width);
   const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-  expect(saved.height).toBe(801);
+  expect(saved.height).toBe(resized.height);
   expect(saved.maximized).toBe(false);
 });
 
@@ -27,8 +41,7 @@ test('a damaged state file is ignored and the window opens at the normal size', 
   launched = await launchApp({ seed: (userData) => fs.writeFileSync(path.join(userData, 'window-state.json'), '{not json') });
   await expect(launched.page.getByRole('heading', { level: 1 })).toBeVisible();
   const b = await bounds();
-  expect(b.width).toBe(1280);
-  expect(b.height).toBe(860);
+  await expectInitialSize(b, { width: 1280, height: 860 });
 });
 
 test('a window saved far off every screen opens on screen', async () => {

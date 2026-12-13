@@ -49,6 +49,8 @@ test('arguments, fields, variables and the document stay in sync', async () => {
   await expect(builder().getByLabel('Variables (JSON)')).toHaveValue(/"customerId": "c1"/);
   await builder().getByLabel('status', { exact: true }).selectOption('OPEN');
   await expect(builder().getByLabel('Variables (JSON)')).toHaveValue(/"status": "OPEN"/);
+  await expect(builder().getByLabel('customerId', { exact: true })).toHaveValue('c1');
+  await expect(builder().getByRole('button', { name: 'Edit document' })).toBeVisible();
   // Editing the variables updates the form.
   await builder().getByLabel('Variables (JSON)').fill('{"customerId":"c2","page":3}');
   await expect(builder().getByLabel('customerId', { exact: true })).toHaveValue('c2');
@@ -89,6 +91,8 @@ test('typed validation and input types: whole numbers, enums, and the Sort rows'
   await builder().getByLabel('field', { exact: true }).fill('name');
   await builder().getByLabel('direction', { exact: true }).selectOption('DESC');
   await expect(builder().getByLabel('Variables (JSON)')).toHaveValue(/"direction": "DESC"/);
+  await expect(builder().getByLabel('text', { exact: true })).toHaveValue('lamp');
+  await expect(builder().getByRole('button', { name: 'Edit document' })).toBeVisible();
 });
 
 test('a number field rejects text with a clear message', async () => {

@@ -82,6 +82,23 @@ test('a query is sent as one JSON POST and a clean response shows a Success badg
   expect(received[0].body.operationName).toBe('Orders');
 });
 
+test('a custom GraphQL request is restored from history with its variables', async () => {
+  await openField('orders');
+  const builder = launched.page.getByRole('region', { name: 'GraphQL request' });
+  await builder.getByRole('button', { name: 'Edit document' }).click();
+  await builder.getByLabel('GraphQL document').fill('query Orders($customerId: String) { orders(customerId: $customerId) { content { id } } }');
+  await builder.getByLabel('Variables (JSON)').fill('{"customerId":"c1"}');
+  await launched.page.getByRole('button', { name: /^Send/ }).click();
+  await expect(badge()).toHaveText('Success');
+  await launched.page.getByRole('button', { name: 'Close request' }).click();
+  await openField('orders');
+  await expect(builder.getByLabel('GraphQL document')).toHaveValue(/query Orders\(\$customerId/);
+  await expect(builder.getByLabel('Variables (JSON)')).toHaveValue(/"customerId":\s*"c1"/);
+  await launched.page.getByRole('button', { name: /^Send/ }).click();
+  await expect.poll(() => received.length).toBe(2);
+  expect(received[1].body.variables).toMatchObject({ customerId: 'c1' });
+});
+
 test('errors next to data show a Partial badge with message, path and code', async () => {
   await openField('itemsByRegion');
   await launched.page.getByRole('region', { name: 'GraphQL request' }).getByLabel('region', { exact: true }).fill('eu');

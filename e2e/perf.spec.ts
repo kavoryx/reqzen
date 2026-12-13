@@ -26,6 +26,8 @@ test('the app starts, opens 10,000 operations and keeps typing in the search res
   const started = Date.now();
   launched = await launchApp({ size: { width: 1440, height: 1000 } });
   const { page } = launched;
+  // Measure foreground-equivalent frame timing even if another window covers the test app.
+  await launched.app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(false); });
   await expect(page.getByRole('button', { name: /Open a snapshot/i })).toBeVisible();
   const coldStart = Date.now() - started;
 

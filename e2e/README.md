@@ -18,17 +18,17 @@ On Linux without a display, prefix with `xvfb-run --auto-servernum --`.
 | File | What it checks |
 |---|---|
 | `smoke.spec.ts` | Launch, open a catalog, send one request to the REST fixture, see the response, open Settings, return Home. |
-| `visual.spec.ts` | Screenshots of Home, Catalog, Builder and Settings, light and dark, at 1280×800 and 1920×1080. |
+| `visual.spec.ts` | macOS-only screenshots of Home, Catalog, Builder and Settings, light and dark, at 1280×800 and 1920×1080. |
 | `a11y.spec.ts` | Automatic accessibility check (axe) on the same four screens. Serious or critical findings fail. |
 | `links.spec.ts` | Links in the page cannot navigate the app window or open windows (SEC-A04). |
 | `helpers/` | `launchApp` (temporary profile, dialog stubs), `workspace` (fixture server + snapshot), `journey` (shared steps). |
 
 ## Screenshot baselines
 
-Baselines are stored per operating system in `e2e/baselines/<darwin|win32|linux>/`. Fonts differ between systems, so a
-baseline made on one system is not valid on another.
+Visual tests run only on macOS, with baselines in `e2e/baselines/darwin/`. They are skipped on Windows and Linux, so
+visual regressions on those platforms are not checked.
 
-- First run on a system, or after an intended design change: `npm run e2e:update` (the page size is fixed with a browser size override, so the images do not depend on the screen the test runs on), look at every changed image, commit them.
+- On macOS, after an intended design change: `npm run e2e:update` (the page size is fixed with a browser size override, so the images do not depend on the screen the test runs on), look at every changed image, commit them.
 - A visual failure writes the expected, actual and diff images to `e2e/results/`. Open the diff before deciding.
 - To see the guard work: change a colour in `ui/src/styles.css`, run `npm run e2e`, and the visual spec must fail. Revert after.
 
@@ -36,6 +36,7 @@ baseline made on one system is not valid on another.
 
 - Wait for what the screen shows (`expect(...).toBeVisible()`), never for a fixed time. The one fixed wait is in `launchApp` after a window resize.
 - Each test starts its own app and profile, and removes them at the end. Tests never share state.
+- The performance test disables renderer background throttling for its window so its frame timings remain comparable if the window is covered; production behavior is unchanged.
 - Native dialogs are replaced by `launched.chooseFile(...)` / `chooseFolder(...)`; do not click real dialogs.
 - No real network and no real credentials. Add a fixture server instead.
 - Prefer roles and visible labels over CSS classes. A few classes (`.operation-row`, `.response-status`, `.response-body`) are used where the screen has no label; if you rename one, update the spec.

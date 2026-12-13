@@ -17,15 +17,26 @@ test('New Window opens a second window and is told when the first window saves',
   await expect(second.getByRole('heading', { level: 1 })).toBeVisible();
   expect(second.url()).toContain('window=secondary');
   // The second window is told when the first one saves.
-  const told = second.evaluate(() => new Promise<boolean>((resolve) => {
-    const bridge = (window as unknown as { desktop: { onWorkspaceChanged: (cb: () => void) => () => void } }).desktop;
-    const off = bridge.onWorkspaceChanged(() => { off(); resolve(true); });
-  }));
-  await first.evaluate(async () => {
-    const bridge = (window as unknown as { desktop: Record<string, (...a: unknown[]) => Promise<unknown>> }).desktop;
-    await bridge.saveVariable({ name: 'shared', value: 'one', byEnvironment: {} });
+  await second.evaluate(() => {
+    const bridge = (window as unknown as { desktop: {
+      onWorkspaceChanged: (cb: () => void) => () => void;
+      listVariables: () => Promise<{ variables: Array<{ name: string }> }>;
+    } }).desktop;
+    const off = bridge.onWorkspaceChanged(() => {
+      void bridge.listVariables().then(({ variables }) => {
+        if (variables.some((v) => v.name === 'shared')) {
+          off();
+          document.documentElement.dataset.workspaceChanged = 'true';
+        }
+      });
+    });
   });
-  expect(await told).toBe(true);
+  const result = await first.evaluate(async () => {
+    const bridge = (window as unknown as { desktop: Record<string, (...a: unknown[]) => Promise<unknown>> }).desktop;
+    return bridge.saveVariable({ name: 'shared', value: 'one', byEnvironment: {} });
+  });
+  expect(result).toMatchObject({ ok: true });
+  await expect(second.locator('html')).toHaveAttribute('data-workspace-changed', 'true');
   // Both windows read the same saved item.
   const names = await second.evaluate(async () => {
     const bridge = (window as unknown as { desktop: Record<string, () => Promise<{ variables: Array<{ name: string }> }>> }).desktop;

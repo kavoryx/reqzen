@@ -32,7 +32,11 @@ test('after a crash the tabs and the unsent edit come back, and closing an edite
   const first = await twoTabs();
   await expect(first.page.getByRole('tablist', { name: 'Open requests' })).toBeVisible();
   await wait(() => sessionText(first.userData).includes('"42"'));
-  first.app.process().kill('SIGKILL');
+  // On Windows Playwright's process can be a launcher rather than Electron's main process.
+  const mainPid = await first.app.evaluate(() => process.pid);
+  const closed = new Promise<void>((resolve) => first.app.once('close', resolve));
+  process.kill(mainPid, 'SIGKILL');
+  await closed;
 
   const second = await launchApp({ size: { width: 1440, height: 1100 }, userData: first.userData });
   launches.push(second);
@@ -71,7 +75,10 @@ test('with Restore turned off nothing is brought back and nothing is kept', asyn
   await first.page.getByRole('button', { name: 'Close request' }).click();
   await first.page.getByRole('button', { name: 'Settings' }).first().click();
   await first.page.locator('.settings-nav > button').filter({ has: first.page.locator('strong', { hasText: /^Privacy/ }) }).first().click();
-  await first.page.getByLabel('Restore my open requests when Reqzen starts').uncheck();
+  const restore = first.page.getByLabel('Restore my open requests when Reqzen starts');
+  await expect(restore).toBeChecked();
+  await restore.click();
+  await expect(restore).not.toBeChecked();
   const prefs = () => { try { return fs.readFileSync(path.join(first.userData, 'preferences.json'), 'utf8'); } catch { return ''; } };
   await wait(() => /"restoreLastSession":\s*false/.test(prefs()));
   await first.app.close();

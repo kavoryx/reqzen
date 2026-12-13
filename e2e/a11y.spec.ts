@@ -31,7 +31,12 @@ async function check(name: string) {
 
 test('Home', async () => { await check('Home'); });
 test('Catalog', async () => { await openFixtureCatalog(launched, workspace); await check('Catalog'); });
-test('Builder', async () => { await openFixtureCatalog(launched, workspace); await openOperation(launched.page, '/shop/v1/items'); await check('Builder'); });
+test('Builder', async () => {
+  await openFixtureCatalog(launched, workspace);
+  await openOperation(launched.page, '/shop/v1/items');
+  await expect(launched.page.locator('.request-panel')).toHaveCSS('opacity', '1');
+  await check('Builder');
+});
 test('Settings', async () => {
   await launched.page.getByRole('button', { name: 'Settings' }).first().click();
   await expect(launched.page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();

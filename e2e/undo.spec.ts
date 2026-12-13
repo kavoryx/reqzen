@@ -20,13 +20,17 @@ async function openVariables() {
 }
 
 test('removing a variable can be undone from the notice, then redone', async () => {
+  await launched.page.clock.install();
   const row = await openVariables();
   await expect(row).toHaveCount(1);
   await row.getByRole('button', { name: 'Remove' }).click();
   await expect(row).toHaveCount(0);
   await launched.page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect(row).toHaveCount(1);
-  await launched.page.getByRole('status').getByRole('button', { name: 'Redo' }).click();
+  const redo = launched.page.getByRole('status').getByRole('button', { name: 'Redo' });
+  await expect(redo).toBeVisible();
+  await launched.page.clock.fastForward(500);
+  await redo.click();
   await expect(row).toHaveCount(0);
 });
 

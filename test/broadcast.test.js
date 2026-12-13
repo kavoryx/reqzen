@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const { shouldBroadcast, installBroadcast } = require('../lib/broadcast');
 
 test('only saves of shared items are broadcast, and failed saves are not', () => {
-  for (const c of ['env:save', 'env:delete', 'variables:save', 'customRequests:delete', 'library:favourite', 'confirmations:set']) assert.equal(shouldBroadcast(c, { ok: true }), true, c);
-  for (const c of ['preferences:save', 'session:save', 'request:run', 'env:list', 'variables:list', 'chat:send']) assert.equal(shouldBroadcast(c, {}), false, c);
+  for (const c of ['env:save', 'env:delete', 'env:overrideReset', 'variables:save', 'customRequests:delete', 'library:save', 'library:import', 'confirmations:save']) assert.equal(shouldBroadcast(c, { ok: true }), true, c);
+  for (const c of ['preferences:save', 'session:save', 'request:run', 'env:list', 'variables:list', 'library:get', 'library:export', 'confirmations:list', 'confirmations:required', 'chat:send']) assert.equal(shouldBroadcast(c, {}), false, c);
   assert.equal(shouldBroadcast('env:save', { ok: false }), false);
 });
 
@@ -24,5 +24,10 @@ test('the other windows are told, the one that saved is not, and the result is r
   sent.length = 1;
   assert.deepEqual(sent, [['b', 'workspace:changed']]);
   await handlers['variables:list']({ sender: a.webContents });
+  assert.equal(sent.length, 1);
+  ipc.handle('library:get', () => ({ library: {} }));
+  ipc.handle('confirmations:list', () => ({ environments: [] }));
+  handlers['library:get']({ sender: b.webContents });
+  handlers['confirmations:list']({ sender: b.webContents });
   assert.equal(sent.length, 1);
 });
