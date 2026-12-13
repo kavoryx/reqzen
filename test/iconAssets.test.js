@@ -69,6 +69,6 @@ test('the Dock uses the macOS icon, the installer ships both icons, and backgrou
   assert.match(main, /app\.dock\.hide\(\)/);
   const release = require('../release.config.json');
   assert.equal(release.installer.mac.icon, 'build/icon-mac.png');
-  assert.ok(release.installer.files.includes('build/icon-mac.png'));
-  assert.ok(release.installer.files.includes('build/icon.png'));
+  assert.ok(release.installer.fileOptions.files.includes('build/icon-mac.png'));
+  assert.ok(release.installer.fileOptions.files.includes('build/icon.png'));
 });

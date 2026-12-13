@@ -4,38 +4,41 @@
   "installer": {
     "appId": "com.apiexplorer.desktop",
     "forceCodeSigning": false,
-    "files": [
-      "main.js",
-      "preload.js",
-      "lib/**/*",
-      "docs/help/**/*",
-      "cli/**/*",
-      "scripts/reqzen-mcp.js",
-      "!lib/sample/project/**",
-      "app/**/*",
-      "build/icon.png",
-      "build/icon-mac.png",
-      "package.json"
-    ],
+    "publish": null,
+    "fileOptions": {
+      "files": [
+        "main.js",
+        "preload.js",
+        "lib/**/*",
+        "docs/help/**/*",
+        "cli/**/*",
+        "scripts/reqzen-mcp.js",
+        "!lib/sample/project/**",
+        "app/**/*",
+        "build/icon.png",
+        "build/icon-mac.png",
+        "package.json"
+      ]
+    },
     "directories": {
       "output": "release"
     },
     "win": {
       "target": [
         "nsis"
-      ],
-      "signAndEditExecutable": true
+      ]
     },
     "mac": {
       "category": "public.app-category.developer-tools",
       "target": [
         "dmg"
       ],
-      "hardenedRuntime": true,
       "icon": "build/icon-mac.png",
-      "gatekeeperAssess": false,
-      "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist",
+      "sign": {
+        "hardenedRuntime": true,
+        "entitlements": "build/entitlements.mac.plist",
+        "entitlementsInherit": "build/entitlements.mac.plist"
+      },
       "notarize": false,
       "extendInfo": {
         "CFBundleDocumentTypes": [
