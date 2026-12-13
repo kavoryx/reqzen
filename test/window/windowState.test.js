@@ -12,7 +12,7 @@ test('nothing saved gives the default size and no position', () => {
 });
 
 test('only sane numbers survive: too small, too large and non-numbers fall back', () => {
-  const s = sanitizeState({ width: 10, height: 99999999, x: 'a', y: 5, maximized: 'yes' });
+  const s = sanitizeState({ width: 0, height: 99999999, x: 'a', y: 5, maximized: 'yes' });
   assert.equal(s.width, DEFAULTS.width);
   assert.equal(s.height, DEFAULTS.height);
   assert.equal(s.x, undefined);
@@ -34,14 +34,27 @@ test('a window left on an unplugged monitor loses its position and is shrunk to 
   assert.equal(fitted.height, 1080);
 });
 
-test('a window mostly off the edge but still grabbable is kept; one with only a sliver visible is not', () => {
-  assert.equal(fitToDisplays(sanitizeState({ width: 1200, height: 800, x: 1800, y: 100 }), [screen]).x, 1800);
-  assert.equal(fitToDisplays(sanitizeState({ width: 1200, height: 800, x: 1900, y: 100 }), [screen]).x, undefined);
+test('partially visible windows are moved fully inside the work area', () => {
+  const fitted = fitToDisplays(sanitizeState({ width: 1200, height: 800, x: 1800, y: -50 }), [screen]);
+  assert.deepEqual(fitted, { width: 1200, height: 800, x: 720, y: 0, maximized: false });
 });
 
 test('a second display is honoured', () => {
-  const second = { x: 1920, y: 0, width: 1920, height: 1080 };
-  assert.equal(fitToDisplays(sanitizeState({ width: 1200, height: 800, x: 2000, y: 50 }), [screen, second]).x, 2000);
+  const second = { x: -1280, y: 40, width: 1280, height: 760 };
+  assert.deepEqual(fitToDisplays(sanitizeState({ width: 1400, height: 900, x: -1100, y: 50 }), [screen, second]),
+    { width: 1280, height: 760, x: -1280, y: 40, maximized: false });
+  assert.equal(fitToDisplays(sanitizeState({ width: 1200, height: 800, x: -200, y: 50 }), [screen, second]).x, 0);
+});
+
+test('default and restored sizes fit small work areas, including those below the usual minimum', () => {
+  const small = { x: 20, y: 30, width: 800, height: 480 };
+  assert.deepEqual(fitToDisplays(sanitizeState(null), [small]), { width: 800, height: 480, maximized: false });
+  assert.deepEqual(fitToDisplays(sanitizeState({ width: 1400, height: 900, x: 50, y: 50, maximized: true }), [small]),
+    { width: 800, height: 480, x: 20, y: 30, maximized: true });
+  const saved = captureState(null, { bounds: { x: 20, y: 30, width: 800, height: 480 }, maximized: false, fullScreen: false });
+  assert.deepEqual(fitToDisplays(saved, [small]), saved);
+  assert.deepEqual(fitToDisplays(saved, [screen]), { ...saved, width: 1024, height: 520 });
+  assert.deepEqual(fitToDisplays(sanitizeState(null), []), sanitizeState(null));
 });
 
 test('maximised and full-screen windows keep their last normal size', () => {

@@ -6,7 +6,7 @@
 - Linux: the normal system frame.
 
 ## Remembered window state
-`lib/windowState.js` saves size, position and maximised state to `window-state.json` in the user-data folder, half a second after the last move or resize, and again on close. On start the saved position is kept only if at least 120 px of the window is on a display that exists now; otherwise the position is dropped (the system centres the window) and the size is shrunk to fit the primary display. A missing or damaged file is the same as no file. A maximised or full-screen window keeps its last normal size.
+`lib/windowState.js` saves size, position and maximised state to `window-state.json` in the user-data folder, half a second after the last move or resize, and again on close. On start, the default or saved size is constrained to the available work area. A saved position is moved inside the display with the greatest overlap; if it is entirely off-screen, the system centres the window on the primary display. The minimum size is reduced if the work area is smaller than the usual minimum. A missing or damaged file is the same as no file. A maximised or full-screen window keeps its last normal size.
 
 Sidebar width is not saved because the sidebar has a fixed width today; there is nothing to remember until it becomes resizable.
 
