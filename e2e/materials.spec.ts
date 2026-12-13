@@ -10,6 +10,11 @@ test.afterEach(async () => { await launched?.close(); launched = undefined; });
 const start = async (env: Record<string, string> = {}) => {
   launched = await launchApp({ env, seed: (userData) => fs.writeFileSync(path.join(userData, 'doc-agent-settings.json'), JSON.stringify({ firstRunCompleted: true })) });
   await expect(launched.page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The material tests check the look with transparency allowed. A CI runner may have "Reduce transparency" switched on
+  // in its operating system, which would make the bars solid for reasons unrelated to this test, so the page is told
+  // "no-preference" here. The app's own reduce-transparency handling is covered by the unit tests in lib/materials.
+  const session = await launched.page.context().newCDPSession(launched.page);
+  await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }] });
   return launched.page;
 };
 const alpha = (page: import('@playwright/test').Page, selector: string) => page.evaluate((sel) => {

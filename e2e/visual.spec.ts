@@ -3,8 +3,13 @@ import { launchApp, type LaunchedApp } from './helpers/launchApp';
 import { makeWorkspace, type Workspace } from './helpers/workspace';
 import { openFixtureCatalog, openOperation } from './helpers/journey';
 
-// Home, Catalog, Builder and Settings, in light and dark, at two window sizes.
+// Home, Catalog, Builder and Settings, in light and dark, at two window sizes. Baselines live in e2e/baselines/<platform>/.
+// CI runners draw fonts and scaling differently from the laptop the baselines were made on. On CI these comparisons are
+// skipped unless REQZEN_VISUAL=1 (the visual-baselines workflow sets it to refresh them); locally they always run.
+const SKIP_ON_CI = !!process.env.CI && process.env.REQZEN_VISUAL !== '1';
+const CI_REASON = 'Screenshot baselines are recorded on the laptop; CI renders differently. Refresh with the visual-baselines workflow.';
 test.skip(process.platform !== 'darwin', 'Visual baselines are maintained only for macOS.');
+test.skip(SKIP_ON_CI, CI_REASON);
 
 const SIZES = [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }];
 const THEMES = ['light', 'dark'] as const;
