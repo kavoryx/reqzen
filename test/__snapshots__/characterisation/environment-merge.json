@@ -1,0 +1,29 @@
+[
+  {
+    "baseUrl": "https://dev2.example.test",
+    "enabled": true,
+    "environmentId": "dev",
+    "name": "Development",
+    "overridden": true,
+    "production": false,
+    "snapshotBaseUrl": "https://dev.example.test",
+    "yours": false
+  },
+  {
+    "baseUrl": "https://prod.example.test",
+    "enabled": true,
+    "environmentId": "prod",
+    "name": "Production",
+    "overridden": false,
+    "production": true,
+    "yours": false
+  },
+  {
+    "baseUrl": "http://lab.example.test:8080",
+    "enabled": true,
+    "environmentId": "yours:1",
+    "name": "Lab",
+    "production": false,
+    "yours": true
+  }
+]

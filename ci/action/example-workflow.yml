@@ -1,0 +1,40 @@
+# Example: run Reqzen on every pull request. Copy this file to .github/workflows/reqzen.yml in the repository that holds your flows.
+# Replace OWNER/reqzen with the repository the action is published from, and pin it to a release tag or a commit.
+name: Reqzen
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write   # only to write the summary comment; without it the job still runs and just skips the comment
+
+jobs:
+  reqzen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run flows and check drift
+        id: reqzen
+        uses: OWNER/reqzen/ci/action@v1
+        with:
+          scan-path: services/shop        # scanned for the drift check (and as the catalog if catalog is not given)
+          service: shop                   # the same service name the baseline was made with
+          baseline: api/baseline.json     # made with: reqzen scan services/shop --service shop --out api/baseline.json
+          flow: api/smoke.flow.json
+          environment: Staging
+          env-file: api/environments.json # [{ "name": "Staging", "baseUrl": "https://staging.example.com" }]
+          fail-on: breaking
+        env:
+          # Secrets come from the CI secret store, never from inputs. They are masked in the log and removed from every report.
+          REQZEN_TOKEN_STAGING: ${{ secrets.STAGING_API_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}   # only to write the pull request comment
+
+      - name: Upload the report
+        if: always()                          # also when the job failed
+        uses: actions/upload-artifact@v4
+        with:
+          name: reqzen-report
+          path: ${{ steps.reqzen.outputs.report-dir }}

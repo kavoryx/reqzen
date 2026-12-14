@@ -1,0 +1,171 @@
+[
+  {
+    "id": "lookup-items-list",
+    "category": "lookup",
+    "question": "list all items",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.items.list"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-item-get",
+    "category": "lookup",
+    "question": "show the details of item 42",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.items.get"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-customers-list",
+    "category": "lookup",
+    "question": "find customers",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.customers.list"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-order-get",
+    "category": "lookup",
+    "question": "get order 15",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.orders.get"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-categories-list",
+    "category": "lookup",
+    "question": "list categories",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.categories.list"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-payment-status",
+    "category": "lookup",
+    "question": "what is the status of payment 9",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.payments.get"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-shipments-by-order",
+    "category": "lookup",
+    "question": "show the shipments for an order",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.shipments.listByOrder"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-gql-items-by-category",
+    "category": "lookup",
+    "question": "query items by category",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.gql.query.itemsByCategory"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-invoices-list",
+    "category": "lookup",
+    "question": "list invoices",
+    "catalog": "billing",
+    "expectTop3": [
+      "billing.invoices.list"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-subscription-get",
+    "category": "lookup",
+    "question": "get the details of a subscription",
+    "catalog": "billing",
+    "expectTop3": [
+      "billing.subscriptions.get"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-plans-list",
+    "category": "lookup",
+    "question": "which plans are available",
+    "catalog": "billing",
+    "expectTop3": [
+      "billing.plans.list"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-usage-get",
+    "category": "lookup",
+    "question": "show the usage this month for a subscription",
+    "catalog": "billing",
+    "expectTop3": [
+      "billing.usage.get"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  },
+  {
+    "id": "lookup-orders-of-customer",
+    "category": "lookup",
+    "question": "list the orders of customer 7",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.orders.listByCustomer"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": false
+  }
+]

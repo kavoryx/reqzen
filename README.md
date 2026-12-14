@@ -80,7 +80,7 @@ Use **Catalog actions → Configure fields** to rename, show, hide, or reorder e
 
 ### Request safety and local data
 
-HTTPS API requests must use a host allowed by an enabled environment or service override. Token requests can use any host over HTTP or HTTPS, and HTTP API requests can use any host. HTTP traffic—including authorization credentials—is unencrypted and may be visible to others on the network. Use HTTP only on trusted development networks. The app checks requests before sending them and may require confirmation for write operations, production use, or incomplete API contracts. It does not send requests automatically.
+HTTPS API requests must use a host allowed by an enabled environment or service override. Token requests can use any host over HTTP or HTTPS, and HTTP API requests can use any host. HTTP traffic—including authorization credentials—is unencrypted and may be visible to others on the network. Use HTTP only on trusted development networks. Sending credentials over HTTP asks for confirmation, which an environment can remember ("trust plain HTTP"). An environment can also accept an invalid HTTPS certificate for its own address (off by default); blocked address classes, exact-origin binding, pinned DNS results and the no-redirect rule always apply. The app checks requests before sending them and may require confirmation for write operations, production use, or incomplete API contracts. It does not send requests automatically.
 
 Environments, variables, collections, preferences, request history, and other workspace settings are stored on this computer. Request history can instead be limited to the current session or cleared from Privacy settings. Known request credentials are masked in history, and responses are retained as displayed after the active request access token is removed, so private response data may remain. History, variables, and exported history files are not encrypted; review exports before sharing them. Access tokens entered for API requests stay in memory while the app is open. Token-type configuration and other locally saved settings may contain sensitive values and are stored in local files; avoid configuring secrets on shared computers and protect your operating-system account. Exported workspaces and collections may contain project information—review files before sharing them.
 
@@ -141,9 +141,9 @@ npm test
 npm run dist:win
 ```
 
-The installer is written to `release\` as `Reqzen-<version>-x64.exe`. The installer is unsigned, and executable signing/resource editing is disabled during packaging. Build Windows packages on Windows rather than relying on cross-platform packaging.
+The installer is written to `release\` as `Reqzen-<version>-x64.exe`. The installer is unsigned; executable resources are edited during packaging. Build Windows packages on Windows rather than relying on cross-platform packaging.
 
-Installer packaging, the next release version, and the published filename for each platform are maintained in `release.config.json`. After changing its version, run `npm run release:sync` to update `package.json` and `package-lock.json`, then run `npm run release:verify` before opening a release pull request. Both the local installer scripts and the release workflow use `electron-builder.config.cjs` to read this configuration.
+Installer packaging, the next release version, and the published filename for each platform are maintained in `release.config.json`. After changing its version, run `npm run release:sync` to update `package.json` and `package-lock.json`, then run `npm run release:verify` before opening a release pull request. Both the local installer scripts and the release workflow use `electron-builder.config.cjs` to read this configuration. Packaging uses a pinned electron-builder prerelease; pull requests that change packaging dependencies or configuration build Windows and macOS installers in CI. Releases are uploaded by GitHub Actions, not electron-builder's auto-update publishing.
 
 ### Build macOS disk images
 

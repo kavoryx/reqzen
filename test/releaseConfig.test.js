@@ -22,6 +22,10 @@ test('release version and installer build settings use the shared config', () =>
   assert.equal(builderConfig.extraMetadata.version, config.version);
   assert.equal(builderConfig.appId, config.installer.appId);
   assert.equal(builderConfig.artifactName, config.installer.artifactName);
+  assert.equal(builderConfig.publish, null);
+  assert.equal(builderConfig.mac.sign.hardenedRuntime, true);
+  assert.equal(builderConfig.mac.sign.entitlements, 'build/entitlements.mac.plist');
+  assert.equal(builderConfig.mac.sign.entitlementsInherit, 'build/entitlements.mac.plist');
 });
 
 test('installer artifacts are renamed with configured release filenames', (t) => {

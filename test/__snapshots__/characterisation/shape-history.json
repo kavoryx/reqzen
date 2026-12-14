@@ -1,0 +1,49 @@
+[
+  {
+    "createdAt": "string",
+    "environmentName": "string",
+    "id": "string",
+    "operation": {
+      "contractVersion": "string",
+      "method": "string",
+      "operationId": "string",
+      "path": "string",
+      "serviceId": "string",
+      "serviceName": "string",
+      "summary": "string"
+    },
+    "operationId": "string",
+    "outcome": "string",
+    "pinned": "boolean",
+    "request": {
+      "body": "string",
+      "bodyMetadata": {
+        "boundary": "string",
+        "file": {},
+        "files": [
+          "empty"
+        ],
+        "mode": "string",
+        "size": "number"
+      },
+      "draft": "null",
+      "headers": {
+        "Accept": "string"
+      },
+      "method": "string",
+      "url": "string"
+    },
+    "response": {
+      "body": "string",
+      "durationMs": "number",
+      "headers": {},
+      "problems": [
+        "empty"
+      ],
+      "sizeBytes": "number",
+      "status": "number"
+    },
+    "schemaVersion": "number",
+    "workspaceId": "string"
+  }
+]

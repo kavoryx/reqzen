@@ -1,0 +1,40 @@
+[
+  {
+    "auth": "string",
+    "authKey": "string",
+    "authValue": "string",
+    "body": {
+      "fields": [
+        "empty"
+      ],
+      "file": "null",
+      "format": "string",
+      "mediaType": "string",
+      "mode": "string",
+      "multipartFields": [
+        "empty"
+      ],
+      "query": "string",
+      "value": "string",
+      "variables": "string"
+    },
+    "headers": [
+      {
+        "enabled": "boolean",
+        "key": "string",
+        "value": "string"
+      }
+    ],
+    "id": "string",
+    "method": "string",
+    "name": "string",
+    "query": [
+      {
+        "enabled": "boolean",
+        "key": "string",
+        "value": "string"
+      }
+    ],
+    "url": "string"
+  }
+]

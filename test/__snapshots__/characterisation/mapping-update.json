@@ -1,0 +1,53 @@
+{
+  "mappings": [
+    {
+      "environmentId": "dev",
+      "id": "map:1",
+      "lastError": "",
+      "operationId": "op-1",
+      "segments": [
+        "data",
+        "id"
+      ],
+      "variableId": "var:1",
+      "workspaceId": "w1"
+    },
+    {
+      "environmentId": "dev",
+      "id": "map:2",
+      "lastError": "",
+      "operationId": "op-2",
+      "segments": [
+        "data",
+        "id"
+      ],
+      "variableId": "var:1",
+      "workspaceId": "w1"
+    },
+    {
+      "environmentId": "dev",
+      "id": "map:3",
+      "lastError": "The mapped variable no longer exists.",
+      "operationId": "op-1",
+      "segments": [
+        "data",
+        "id"
+      ],
+      "variableId": "var:9",
+      "workspaceId": "w1"
+    }
+  ],
+  "variables": [
+    {
+      "byEnvironment": {
+        "dev": "item-7"
+      },
+      "id": "var:1",
+      "name": "itemId",
+      "value": ""
+    }
+  ],
+  "warnings": [
+    "Variable: The mapped variable no longer exists."
+  ]
+}

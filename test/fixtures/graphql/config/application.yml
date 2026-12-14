@@ -1,0 +1,20 @@
+# Service configuration (synthetic)
+server:
+  port: 8080
+  servlet:
+    context-path: /shop
+spring:
+  graphql:
+    http:
+      path: "/api/graphql"   # custom path
+logging:
+  level:
+    root: INFO
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+  graphql:
+    http:
+      path: /dev/graphql

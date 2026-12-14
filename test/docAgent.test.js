@@ -87,7 +87,7 @@ test('an overview is saved next to the descriptions without removing them', () =
   assert.equal(doc.loadOverviews(file).sample.source, 'local');
 });
 
-test('saved descriptions merge with the earlier ones, and a damaged file is an empty map', () => {
+test('saved descriptions merge with the earlier ones, and a damaged file is restored from the last backup or is an empty map', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-'));
   const file = path.join(dir, 'api-docs.json');
   assert.deepEqual(doc.load(file), {});
@@ -95,7 +95,12 @@ test('saved descriptions merge with the earlier ones, and a damaged file is an e
   const docs = doc.merge(file, [{ revisionId: 'b', description: 'Second text here.', source: 'template' }]);
   assert.deepEqual(Object.keys(docs).sort(), ['a', 'b']);
   fs.writeFileSync(file, '{broken');
-  assert.deepEqual(doc.load(file), {});
+  // The storage layer restores the last good version (the backup made before the second save).
+  assert.deepEqual(Object.keys(doc.load(file)), ['a']);
+  // With no valid backup at all, a damaged file is still an empty map.
+  const lone = path.join(dir, 'lone.json');
+  fs.writeFileSync(lone, '{broken');
+  assert.deepEqual(doc.load(lone), {});
 });
 
 test('the writing instructions come from the user, and the no-invention rule is always added', () => {

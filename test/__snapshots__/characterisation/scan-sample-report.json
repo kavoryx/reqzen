@@ -1,0 +1,63 @@
+{
+  "operationCount": 8,
+  "problems": [],
+  "sources": [
+    {
+      "files": [
+        {
+          "operations": 4,
+          "path": "src/main/java/sample/web/ItemController.java",
+          "status": "loaded"
+        }
+      ],
+      "frameworks": [
+        "Spring Boot"
+      ],
+      "languages": [
+        "Java"
+      ],
+      "operations": 4,
+      "problems": [],
+      "service": "shop-service",
+      "source": "shop-service"
+    },
+    {
+      "files": [
+        {
+          "operations": 2,
+          "path": "src/routes.js",
+          "status": "loaded"
+        }
+      ],
+      "frameworks": [
+        "Express"
+      ],
+      "languages": [
+        "JavaScript"
+      ],
+      "operations": 2,
+      "problems": [],
+      "service": "web-gateway",
+      "source": "web-gateway"
+    },
+    {
+      "files": [
+        {
+          "operations": 2,
+          "path": "app/main.py",
+          "status": "loaded"
+        }
+      ],
+      "frameworks": [
+        "FastAPI"
+      ],
+      "languages": [
+        "Python"
+      ],
+      "operations": 2,
+      "problems": [],
+      "service": "billing-api",
+      "source": "billing-api"
+    }
+  ]
+}

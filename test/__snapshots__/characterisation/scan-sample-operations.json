@@ -1,0 +1,99 @@
+[
+  {
+    "method": "POST",
+    "origin": "SOURCE_CONTROLLER",
+    "parameters": [],
+    "path": "/billing/v1/invoices",
+    "rules": "FastAPI",
+    "schemaComplete": true,
+    "service": "billing-api",
+    "summary": "Create invoice",
+    "visibility": "PUBLIC"
+  },
+  {
+    "method": "GET",
+    "origin": "SOURCE_CONTROLLER",
+    "parameters": [
+      "path:invoice_id*:string"
+    ],
+    "path": "/billing/v1/invoices/{invoice_id}",
+    "rules": "FastAPI",
+    "schemaComplete": true,
+    "service": "billing-api",
+    "summary": "Get invoice",
+    "visibility": "PUBLIC"
+  },
+  {
+    "method": "GET",
+    "origin": "SOURCE_CONTROLLER",
+    "parameters": [
+      "query:0*:integer",
+      "query:category:string"
+    ],
+    "path": "/shop/v1/items",
+    "rules": "Spring MVC (Java)",
+    "schemaComplete": true,
+    "service": "shop-service",
+    "summary": "List",
+    "visibility": "PUBLIC"
+  },
+  {
+    "method": "POST",
+    "origin": "SOURCE_CONTROLLER",
+    "parameters": [],
+    "path": "/shop/v1/items",
+    "rules": "Spring MVC (Java)",
+    "schemaComplete": false,
+    "service": "shop-service",
+    "summary": "Create",
+    "visibility": "PUBLIC"
+  },
+  {
+    "method": "DELETE",
+    "origin": "SOURCE_CONTROLLER",
+    "parameters": [
+      "path:itemId*:string"
+    ],
+    "path": "/shop/v1/items/{itemId}",
+    "rules": "Spring MVC (Java)",
+    "schemaComplete": true,
+    "service": "shop-service",
+    "summary": "Remove",
+    "visibility": "PUBLIC"
+  },
+  {
+    "method": "GET",
+    "origin": "SOURCE_CONTROLLER",
+    "parameters": [
+      "path:itemId*:string"
+    ],
+    "path": "/shop/v1/items/{itemId}",
+    "rules": "Spring MVC (Java)",
+    "schemaComplete": true,
+    "service": "shop-service",
+    "summary": "Get",
+    "visibility": "PUBLIC"
+  },
+  {
+    "method": "GET",
+    "origin": "SOURCE_CONTROLLER",
+    "parameters": [],
+    "path": "/gateway/health",
+    "rules": "Express",
+    "schemaComplete": true,
+    "service": "web-gateway",
+    "summary": "Get Gateway Health",
+    "visibility": "PUBLIC"
+  },
+  {
+    "method": "POST",
+    "origin": "SOURCE_CONTROLLER",
+    "parameters": [],
+    "path": "/gateway/sessions",
+    "rules": "Express",
+    "schemaComplete": true,
+    "service": "web-gateway",
+    "summary": "Post Gateway Sessions",
+    "visibility": "PUBLIC"
+  }
+]

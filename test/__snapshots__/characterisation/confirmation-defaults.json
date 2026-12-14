@@ -1,0 +1,26 @@
+{
+  "Development": {
+    "DELETE": false,
+    "GET": false,
+    "HEAD": false,
+    "POST": false,
+    "TRACE": true
+  },
+  "Lab": {
+    "DELETE": false,
+    "GET": false,
+    "HEAD": false,
+    "POST": false,
+    "TRACE": true
+  },
+  "Production": {
+    "DELETE": true,
+    "GET": false,
+    "HEAD": false,
+    "POST": true,
+    "TRACE": true
+  },
+  "Production with saved GET=yes": {
+    "GET": true
+  }
+}

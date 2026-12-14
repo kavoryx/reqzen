@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "operations": 10000,
+  "node": "v22.23.5",
+  "platform": "linux-arm64",
+  "cpus": 4,
+  "heapUsedMb": 53,
+  "results": {
+    "search-index-build": {
+      "unit": "ms",
+      "median": 0.7,
+      "p95": 7.1,
+      "max": 7.1,
+      "n": 5,
+      "budget": 500,
+      "wallMs": 31
+    },
+    "search-per-keystroke": {
+      "unit": "ms",
+      "median": 17.5,
+      "p95": 28.8,
+      "max": 50.9,
+      "n": 68,
+      "budget": 100,
+      "wallMs": 1347
+    },
+    "search-first-keystroke-cold": {
+      "unit": "ms",
+      "median": 80.2,
+      "p95": 83,
+      "max": 83,
+      "n": 3,
+      "budget": 300,
+      "wallMs": 266
+    },
+    "snapshot-parse": {
+      "unit": "ms",
+      "median": 14,
+      "p95": 20.9,
+      "max": 20.9,
+      "n": 5,
+      "budget": 1000,
+      "wallMs": 93
+    },
+    "history-add-and-page": {
+      "unit": "ms",
+      "median": 2.3,
+      "p95": 47.7,
+      "max": 64.4,
+      "n": 26,
+      "budget": 300,
+      "detail": {
+        "openMs": 64.4,
+        "addMedianMs": 38.8,
+        "pageMedianMs": 0.1,
+        "queryMedianMs": 1.7
+      },
+      "wallMs": 613
+    },
+    "scan-400-files": {
+      "unit": "ms",
+      "median": 179,
+      "p95": 181,
+      "max": 181,
+      "n": 3,
+      "budget": 20000,
+      "wallMs": 580
+    }
+  }
+}

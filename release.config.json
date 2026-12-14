@@ -4,34 +4,54 @@
   "installer": {
     "appId": "com.apiexplorer.desktop",
     "forceCodeSigning": false,
-    "files": [
-      "main.js",
-      "preload.js",
-      "lib/**/*",
-      "app/**/*",
-      "build/icon.png",
-      "package.json"
-    ],
+    "publish": null,
+    "fileOptions": {
+      "files": [
+        "main.js",
+        "preload.js",
+        "lib/**/*",
+        "docs/help/**/*",
+        "cli/**/*",
+        "scripts/reqzen-mcp.js",
+        "!lib/sample/project/**",
+        "app/**/*",
+        "build/icon.png",
+        "build/icon-mac.png",
+        "package.json"
+      ]
+    },
     "directories": {
       "output": "release"
     },
     "win": {
       "target": [
         "nsis"
-      ],
-      "signAndEditExecutable": true
+      ]
     },
     "mac": {
       "category": "public.app-category.developer-tools",
       "target": [
         "dmg"
       ],
-      "hardenedRuntime": true,
-      "icon": "build/icon.png",
-      "gatekeeperAssess": false,
-      "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist",
-      "notarize": false
+      "icon": "build/icon-mac.png",
+      "sign": {
+        "hardenedRuntime": true,
+        "entitlements": "build/entitlements.mac.plist",
+        "entitlementsInherit": "build/entitlements.mac.plist"
+      },
+      "notarize": false,
+      "extendInfo": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Project folder",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.folder"
+            ]
+          }
+        ]
+      }
     },
     "dmg": {
       "title": "Reqzen ${version}"

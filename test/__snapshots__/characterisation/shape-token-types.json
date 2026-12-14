@@ -1,0 +1,24 @@
+{
+  "types": [
+    {
+      "approved": "boolean",
+      "auth": "string",
+      "basic": "string",
+      "body": "string",
+      "contentType": "string",
+      "environmentIds": [
+        "empty"
+      ],
+      "headers": "string",
+      "id": "string",
+      "method": "string",
+      "mode": "string",
+      "name": "string",
+      "operation": "null",
+      "operationId": "string",
+      "tokenField": "string",
+      "url": "string"
+    }
+  ],
+  "version": "number"
+}

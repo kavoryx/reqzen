@@ -31,6 +31,13 @@ test('serializes raw UTF-8 and resolves explicit content type by header name', a
   assert.equal(result.metadata.size, 20);
 });
 
+test('validates media type parameters without ambiguous equals signs', () => {
+  const raw = { mode: 'raw', raw: 'text' };
+  assert.deepEqual(validateRequestBody({ ...raw, mediaType: 'text/plain; charset=utf-8; note=a=b' }), []);
+  assert.match(validateRequestBody({ ...raw, mediaType: `text/plain; ${'a='.repeat(10000)};` })[0], /valid media type/);
+  assert.match(validateRequestBody({ ...raw, mediaType: 'text/plain;=value' })[0], /valid media type/);
+});
+
 test('serializes and validates form-urlencoded fields', async () => {
   const result = await serializeRequestBody({
     mode: 'form-urlencoded',

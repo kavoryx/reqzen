@@ -2,7 +2,7 @@
 
 ## Existing architecture
 
-The React renderer keeps UI state in `ui/src/App.tsx`; Electron IPC handlers in `main.js` perform file persistence and network requests. Environments, library items, request history, preferences, and snapshots are JSON stores with owner-only writes.
+The React renderer keeps UI state in `ui/src/App.tsx`; Electron IPC handlers, grouped by area in `lib/ipc/*.js` and registered from `main.js`, perform file persistence and network requests (window creation and the menu are in `lib/window.js`). Environments, library items, request history, preferences, and snapshots are JSON stores with owner-only writes.
 
 ## Impact
 

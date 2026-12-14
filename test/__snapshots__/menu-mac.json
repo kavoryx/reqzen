@@ -1,0 +1,82 @@
+[
+  {
+    "items": [
+      "role:about",
+      "---",
+      "app.settings \"Settings…\" [CmdOrCtrl+,] (shown only)",
+      "---",
+      "role:services",
+      "---",
+      "role:hide",
+      "role:hideOthers",
+      "role:unhide",
+      "---",
+      "role:quit"
+    ],
+    "label": "Reqzen"
+  },
+  {
+    "items": [
+      "snapshot.open \"Open snapshot…\" [CmdOrCtrl+O] (shown only)",
+      "snapshot.remove \"Remove loaded snapshot…\"",
+      "---",
+      "window.new \"New Window\" [CmdOrCtrl+Shift+N]",
+      "window.close \"Close\" [CmdOrCtrl+W]"
+    ],
+    "label": "File"
+  },
+  {
+    "items": [
+      "role:undo",
+      "role:redo",
+      "---",
+      "role:cut",
+      "role:copy",
+      "role:paste",
+      "role:selectAll",
+      "---",
+      "find.open \"Find…\" [CmdOrCtrl+F] (shown only)"
+    ],
+    "label": "Edit"
+  },
+  {
+    "items": [
+      "palette.toggle \"Command palette\" [CmdOrCtrl+K] (shown only)",
+      "chat.toggle \"Chat\" [CmdOrCtrl+J] (shown only)",
+      "nav.home \"Go to Home\" [Alt+Left] (shown only)",
+      "---",
+      "role:reload",
+      "role:forceReload",
+      "role:toggleDevTools",
+      "---",
+      "role:resetZoom [CmdOrCtrl+0]",
+      "role:zoomIn [CmdOrCtrl+=]",
+      "role:zoomOut [CmdOrCtrl+-]",
+      "role:togglefullscreen"
+    ],
+    "label": "View"
+  },
+  {
+    "items": [
+      "request.new \"New request\" [CmdOrCtrl+N] (shown only)",
+      "request.send \"Send request\" [CmdOrCtrl+Return] (shown only)"
+    ],
+    "label": "Request"
+  },
+  {
+    "items": [
+      "role:minimize",
+      "role:zoom",
+      "---",
+      "role:front"
+    ],
+    "label": "Window"
+  },
+  {
+    "items": [
+      "help.open \"Reqzen Help\" [CmdOrCtrl+/] (shown only)",
+      "help.shortcuts \"Keyboard shortcuts\""
+    ],
+    "label": "Help"
+  }
+]

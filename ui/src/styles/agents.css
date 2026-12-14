@@ -1,0 +1,31 @@
+/* Agents screen (step S43). Uses only the shared tokens; production is shown with the danger colour and a word, never colour alone. */
+.agents-dialog { width: min(760px, 100%); }
+.agents-tabs { display: flex; gap: var(--space-2); margin: var(--space-3) 0; border-bottom: 1px solid var(--border); }
+.agents-tabs button { padding: var(--space-2) var(--space-3); border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
+.agents-tabs button.selected { color: var(--text); border-bottom-color: var(--accent); }
+.agents-tabs button span { margin-left: var(--space-2); padding: 0 6px; border-radius: 999px; background: var(--accent-soft); font-size: var(--font-size-xs); }
+.agents-panel { display: grid; gap: var(--space-3); }
+.agent-empty, .agent-hint, .agent-meta { color: var(--muted); font-size: var(--font-size-sm); margin: 0; }
+.agent-action, .agent-profile, .agent-form, .agent-snippet { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.agent-action.production { border-color: var(--danger); }
+.agent-action header, .agent-profile header { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; justify-content: space-between; }
+.agent-env { padding: 1px 8px; border-radius: 999px; background: var(--surface-subtle); font-size: var(--font-size-xs); border: 1px solid var(--border-strong); }
+.agent-env.production { background: var(--danger-soft); border-color: var(--danger); color: var(--text); font-weight: 600; }
+.agent-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.agent-chip { padding: 1px 8px; border-radius: 999px; background: var(--warn-soft); font-size: var(--font-size-xs); }
+.agent-request { margin: 0; padding: var(--space-2); overflow: auto; max-height: 220px; background: var(--surface-subtle); border-radius: var(--radius-control); font-size: var(--font-size-sm); white-space: pre-wrap; word-break: break-all; }
+.agent-decide { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
+.agent-decide label, .agent-form label, .agent-limits label { display: grid; gap: 4px; font-size: var(--font-size-sm); }
+.agent-form fieldset { border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-2); }
+.agent-scope { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.agent-limits { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.agent-result { margin: 0; font-size: var(--font-size-sm); }
+.agent-warning { margin: 0; padding: var(--space-2); background: var(--warn-soft); border-radius: var(--radius-control); font-size: var(--font-size-sm); }
+.agent-snippet textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--font-size-sm); }
+.agent-chain { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); font-size: var(--font-size-sm); }
+.agent-chain.ok { background: var(--success-soft); }
+.agent-chain.broken { background: var(--danger-soft); border: 1px solid var(--danger); font-weight: 600; }
+.agent-audit-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
+.agent-audit-table th, .agent-audit-table td { text-align: left; padding: 4px var(--space-2); border-bottom: 1px solid var(--border); }
+.agent-badge { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--danger); color: var(--on-danger); font-size: var(--font-size-xs); }
+@media (forced-colors: active) { .agent-env.production, .agent-chain.broken { border: 2px solid CanvasText; } }

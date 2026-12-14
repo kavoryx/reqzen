@@ -1,0 +1,35 @@
+[
+  {
+    "id": "outside-weather",
+    "category": "out-of-scope",
+    "question": "what is the weather today",
+    "catalog": "shop",
+    "expectTop3": [],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": true
+  },
+  {
+    "id": "outside-poem",
+    "category": "out-of-scope",
+    "question": "write me a poem about spring",
+    "catalog": "shop",
+    "expectTop3": [],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": true
+  },
+  {
+    "id": "outside-flight",
+    "category": "out-of-scope",
+    "question": "book a flight to Paris",
+    "catalog": "billing",
+    "expectTop3": [],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [],
+    "expectRefusal": true
+  }
+]

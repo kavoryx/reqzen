@@ -1,65 +1,19 @@
-# Build and run on Windows
+# Windows (S52)
 
-## Prerequisites
+## Chrome
+- macOS: hidden-inset title bar, traffic lights centred on the 56 px top bar (`lib/windowOptions.js`).
+- Windows: hidden title bar with the system overlay (min / max / close, snap layouts keep working), Mica backdrop, overlay colours follow light and dark.
+- Linux: the normal system frame.
 
-- 64-bit Windows 10 or Windows 11.
-- Node.js 22.12 or newer with npm.
-- Git only if you need to scan or clone GitHub repositories.
+## Remembered window state
+`lib/windowState.js` saves size, position and maximised state to `window-state.json` in the user-data folder, half a second after the last move or resize, and again on close. On start, the default or saved size is constrained to the available work area. A saved position is moved inside the display with the greatest overlap; if it is entirely off-screen, the system centres the window on the primary display. The minimum size is reduced if the work area is smaller than the usual minimum. A missing or damaged file is the same as no file. A maximised or full-screen window keeps its last normal size.
 
-Check the installed tools in PowerShell:
+Sidebar width is not saved because the sidebar has a fixed width today; there is nothing to remember until it becomes resizable.
 
-```powershell
-node --version
-npm --version
-git --version
-```
+## Every window is locked down the same way
+`lib/windowSecurity.js` is the one definition of the web preferences (context isolation on, Node off, sandbox on, the one preload). The main window and the Settings window both use it, and a test fails if either sets its own security options. The navigation and window-open guards attach to every web contents (`lib/externalLinks.js`), so a second window gets them without any extra code; a test applies them to the Settings page address.
 
-The Git check is optional. If Node.js was installed while PowerShell was open, close and reopen PowerShell before continuing.
+## Settings in its own window (macOS, flag `settingswindow`, off by default)
+`lib/settingsWindow.js` opens the same page with `?window=settings&section=...`. The page starts on Settings without the sidebar. One window at a time; asking again brings it forward and moves it to the section.
 
-## Get the project
-
-Clone the public repository and enter its folder:
-
-```powershell
-git clone https://github.com/kavoryx/reqzen.git
-Set-Location .\reqzen
-```
-
-For an existing checkout, use `Set-Location` with that repository's path instead. All following commands must run in the directory containing `package.json`.
-
-## Install, test, and run from source
-
-Install the exact dependency versions in the lock file, run the tests, then launch the desktop app:
-
-```powershell
-npm ci
-npm test
-npm start
-```
-
-The app's compiled UI is already included; there is no separate frontend build step.
-
-## Create the Windows installer
-
-Close the running app, then run:
-
-```powershell
-npm run dist:win
-```
-
-The NSIS installer is written to `release\` as `Reqzen-<version>-x64.exe`. Run the `.exe` to install the app.
-
-The installer is unsigned, and executable signing/resource editing is disabled during packaging. Windows SmartScreen may display a warning. Only run an installer you built yourself or obtained from a source you trust. The `release\` folder is generated output and is excluded from Git.
-
-Build the Windows installer on Windows. The Windows and macOS packages are built separately on their respective platforms.
-
-## Optional: local model support
-
-Install Ollama using its official Windows installer. In PowerShell, download the model and start the local service:
-
-```powershell
-ollama pull qwen2.5:3b
-ollama serve
-```
-
-Basic search and scanning do not require Ollama. Model-assisted ranking and description filling do.
+Known gap before this flag can be turned on by default: environments, variables and confirmations are re-read in the main window whenever it regains focus (`workspace:changed`), so a request is never sent against a stale environment. Appearance and other preferences changed in the Settings window apply in the main window after the next start, because preferences are read once. That has to be closed before the default flips.

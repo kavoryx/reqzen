@@ -1,0 +1,12 @@
+/* Icon variants (step S49). Same drawings; the platform picks the line style. */
+.icon { display: inline-block; flex: 0 0 auto; vertical-align: -0.15em; color: inherit; }
+.icon-stroke { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.icon-fill { fill: currentColor; stroke: none; }
+:root[data-platform="win"] .icon-stroke { stroke-width: 1.25; stroke-linecap: square; stroke-linejoin: miter; }
+/* Sizes where the old glyph sat in a larger box. */
+.empty-icon .icon { width: 20px; height: 20px; }
+.catalog-command-icon .icon, .recent-icon .icon, .project-icon .icon { width: 18px; height: 18px; }
+.toast-icon .icon, .settings-chevron .icon { width: 14px; height: 14px; }
+.service-bullet .icon, .nav-button .icon { width: 16px; height: 16px; }
+.permission-chip .icon { margin-right: 3px; vertical-align: -0.1em; }
+.icon-button .icon { display: block; }

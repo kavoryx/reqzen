@@ -1,0 +1,41 @@
+type Item {
+  id: ID!
+  name: String!
+  category: String
+  region: String
+  archived: Boolean
+  price: Long
+  createdAt: DateTime
+}
+
+type Order {
+  id: ID!
+  status: OrderStatus!
+  items: [Item!]!
+  customer: Customer
+  total: Long
+}
+
+type Customer {
+  id: ID!
+  name: String
+  email: String
+}
+
+union SearchResult = Item | Order
+
+interface Node {
+  id: ID!
+}
+
+type ItemPage {
+  content: [Item]
+  totalElements: Long
+  totalPages: Int
+}
+
+type OrderPage {
+  content: [Order]
+  totalElements: Long
+  totalPages: Int
+}

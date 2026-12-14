@@ -1,0 +1,20 @@
+# Synthetic sample for the shop-service. Every name here is invented.
+
+directive @auth(permission: String) on FIELD_DEFINITION | OBJECT
+
+scalar DateTime
+scalar Long
+scalar Object
+
+type Query {
+  """List items, optionally filtered by region."""
+  itemsByRegion(region: String!, page: Int, size: Int): ItemPage
+  itemsByCategory(categoryId: String!, region: String): [Item]
+  searchItems(text: String, includeArchived: Boolean = false, includeDisabled: Boolean = false, sort: [Sort]): ItemPage
+  orders(customerId: String, status: OrderStatus, page: Int = 0, size: Int = 20): OrderPage
+  order(id: ID!): Order
+  customers(page: Int, size: Int): [Customer!]!
+  # internal, service-to-service: do not wire this query into any UI
+  auditExport(since: DateTime!): Object
+  dynamicReport(name: String!): Object @deprecated(reason: "Use orders")
+}

@@ -1,0 +1,39 @@
+/* Open request tabs (step S70). Colours come from tokens only. */
+.tab-bar { display: flex; gap: 2px; align-items: flex-end; overflow-x: auto; padding: 6px 12px 0; border-bottom: 1px solid var(--border, currentColor); scrollbar-width: thin; }
+.tab-item { display: flex; align-items: center; min-width: 0; max-width: 200px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: transparent; }
+.tab-item.active { background: var(--surface, transparent); border-color: var(--border, currentColor); }
+.tab-label { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 4px 6px 10px; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--accent, currentColor); flex: none; }
+.tab-close { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 4px; background: none; border: 0; border-radius: 6px; color: inherit; cursor: pointer; opacity: 0.7; }
+.tab-close:hover, .tab-close:focus-visible { opacity: 1; background: var(--accent-soft, rgba(127,127,127,0.18)); }
+.restore-banner { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: 8px 16px 0; padding: 8px 12px; border: 1px solid var(--border, currentColor); border-radius: 8px; font-size: 13px; }
+.toast-action { margin-left: 8px; padding: 2px 10px; border: 1px solid currentColor; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.diff-list { margin: 8px 0; font-size: 13px; }
+.diff-list ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 220px; overflow: auto; }
+.diff-line { margin: 2px 0; padding: 2px 6px; border-left: 3px solid var(--border-strong, currentColor); overflow-wrap: anywhere; }
+.diff-added { border-left-color: var(--success, currentColor); }
+.diff-removed { border-left-color: var(--danger, currentColor); }
+.diff-changed { border-left-color: var(--warn, currentColor); }
+.help-panel .help-search input { width: 100%; }
+.help-results { list-style: none; margin: 8px 0; padding: 0; max-height: 320px; overflow: auto; }
+.help-result { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 8px 10px; background: none; border: 0; border-bottom: 1px solid var(--border, currentColor); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.help-result small { opacity: 0.7; }
+.help-article { margin: 8px 0; max-height: 360px; overflow: auto; }
+
+/* Profiles (S74): the profile in use in the title bar, its menu, and the list in Settings › Data. */
+.profile-chip { position: relative; display: inline-flex; align-items: center; margin-left: 8px; }
+.profile-chip-button { display: inline-flex; align-items: center; gap: 6px; max-width: 180px; height: 24px; padding: 0 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.profile-chip-button:hover { background: var(--surface-subtle); }
+.profile-chip-button.sensitive { border-color: var(--warn); }
+.profile-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-chip-flag, .profile-badge { font-size: 11px; padding: 0 6px; border-radius: 8px; border: 1px solid currentColor; line-height: 16px; }
+.profile-menu { position: absolute; top: 30px; left: 0; z-index: 30; min-width: 220px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; }
+.profile-menu-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.profile-menu-item:hover, .profile-menu-item:focus-visible { background: var(--surface-subtle); }
+.profile-menu-current { margin-left: auto; font-size: 11px; opacity: 0.8; }
+.profile-menu-manage { border-top: 1px solid var(--border); border-radius: 0 0 6px 6px; margin-top: 4px; }
+.profile-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.profile-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.profile-row-main, .profile-row-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.profile-badge-sensitive { color: var(--warn); }

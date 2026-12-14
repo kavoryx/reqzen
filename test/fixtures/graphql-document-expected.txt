@@ -1,0 +1,10 @@
+query Orders($customerId: String, $status: OrderStatus, $page: Int) {
+  orders(customerId: $customerId, status: $status, page: $page) {
+    content {
+      id
+      status
+    }
+    totalPages
+  }
+}
+{"customerId":"c1","status":"OPEN","page":0}

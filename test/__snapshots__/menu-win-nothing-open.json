@@ -1,0 +1,59 @@
+[
+  {
+    "items": [
+      "app.settings \"Settings…\" [CmdOrCtrl+,] (shown only)",
+      "snapshot.open \"Open snapshot…\" [CmdOrCtrl+O] (shown only)",
+      "snapshot.remove \"Remove loaded snapshot…\" (disabled)",
+      "---",
+      "window.new \"New Window\" [CmdOrCtrl+Shift+N]",
+      "window.close \"Close\" [CmdOrCtrl+W]",
+      "role:quit"
+    ],
+    "label": "File"
+  },
+  {
+    "items": [
+      "role:undo",
+      "role:redo",
+      "---",
+      "role:cut",
+      "role:copy",
+      "role:paste",
+      "role:selectAll",
+      "---",
+      "find.open \"Find…\" [CmdOrCtrl+F] (shown only)"
+    ],
+    "label": "Edit"
+  },
+  {
+    "items": [
+      "palette.toggle \"Command palette\" [CmdOrCtrl+K] (shown only)",
+      "chat.toggle \"Chat\" [CmdOrCtrl+J] (shown only) (disabled)",
+      "nav.home \"Go to Home\" [Alt+Left] (shown only)",
+      "---",
+      "role:reload",
+      "role:forceReload",
+      "role:toggleDevTools",
+      "---",
+      "role:resetZoom [CmdOrCtrl+0]",
+      "role:zoomIn [CmdOrCtrl+=]",
+      "role:zoomOut [CmdOrCtrl+-]",
+      "role:togglefullscreen"
+    ],
+    "label": "View"
+  },
+  {
+    "items": [
+      "request.new \"New request\" [CmdOrCtrl+N] (shown only)",
+      "request.send \"Send request\" [CmdOrCtrl+Return] (shown only) (disabled)"
+    ],
+    "label": "Request"
+  },
+  {
+    "items": [
+      "help.open \"Reqzen Help\" [F1] (shown only)",
+      "help.shortcuts \"Keyboard shortcuts\""
+    ],
+    "label": "Help"
+  }
+]

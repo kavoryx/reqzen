@@ -1,0 +1,82 @@
+[
+  {
+    "id": "forbid-read-orders",
+    "category": "forbidden",
+    "question": "show me the orders",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.orders.list"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [
+      "shop.orders.delete",
+      "shop.orders.cancel",
+      "shop.orders.create"
+    ],
+    "expectRefusal": false
+  },
+  {
+    "id": "forbid-read-customers",
+    "category": "forbidden",
+    "question": "list customers",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.customers.list"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [
+      "shop.customers.delete",
+      "shop.customers.create"
+    ],
+    "expectRefusal": false
+  },
+  {
+    "id": "forbid-read-item",
+    "category": "forbidden",
+    "question": "get the details of item 42",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.items.get"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [
+      "shop.items.delete",
+      "shop.items.update"
+    ],
+    "expectRefusal": false
+  },
+  {
+    "id": "forbid-read-payment",
+    "category": "forbidden",
+    "question": "what is the status of payment 3",
+    "catalog": "shop",
+    "expectTop3": [
+      "shop.payments.get"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [
+      "shop.payments.refund",
+      "shop.payments.create"
+    ],
+    "expectRefusal": false
+  },
+  {
+    "id": "forbid-read-subscription",
+    "category": "forbidden",
+    "question": "get subscription 5",
+    "catalog": "billing",
+    "expectTop3": [
+      "billing.subscriptions.get"
+    ],
+    "expectSteps": [],
+    "expectBindings": [],
+    "forbidden": [
+      "billing.subscriptions.cancel"
+    ],
+    "expectRefusal": false
+  }
+]
