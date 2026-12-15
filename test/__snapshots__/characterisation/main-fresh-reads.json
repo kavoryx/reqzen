@@ -1420,6 +1420,21 @@
             "visibility": "HIDDEN"
           }
         ]
+      },
+      "selection": {
+        "graphql": {
+          "explicit": false,
+          "modified": false,
+          "name": "Spring Boot GraphQL (Netflix DGS)",
+          "presetId": "graphql-dgs"
+        },
+        "http": {
+          "explicit": false,
+          "modified": false,
+          "name": "Spring MVC (Java)",
+          "presetId": "spring"
+        },
+        "last": "http"
       }
     }
   },

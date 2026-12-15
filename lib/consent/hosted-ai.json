@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "title": "Send data to a hosted AI provider?",
+  "body": "Questions, API descriptions and redacted examples are sent to this provider to produce answers. Secrets are masked first. Choose a local model to keep everything on this computer.",
+  "legalDraft": "Draft only. Review required by Legal, Compliance, or relevant Omnissa control owner.",
+  "providers": {
+    "claude": { "name": "Claude API" },
+    "openai": { "name": "OpenAI-compatible provider" }
+  }
+}

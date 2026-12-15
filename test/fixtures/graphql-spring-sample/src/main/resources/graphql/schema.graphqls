@@ -1,0 +1,25 @@
+type Query {
+  "Finds one book."
+  book(id: ID!): Book
+  books(page: Int = 0, size: Int = 20): BookPage!
+}
+
+type Mutation {
+  addBook(input: NewBook!): Book!
+}
+
+input NewBook {
+  title: String!
+  author: String
+}
+
+type Book {
+  id: ID!
+  title: String!
+  author: String
+}
+
+type BookPage {
+  content: [Book!]!
+  totalElements: Int!
+}

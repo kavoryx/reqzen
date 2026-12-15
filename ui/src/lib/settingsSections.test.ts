@@ -10,5 +10,5 @@ test('known sections pass through; anything else becomes Appearance', () => {
 
 test('every reorderable section is known, and the extra ones are the fixed pages', () => {
   for (const id of defaultSettingsOrder) assert.ok(SETTINGS_SECTIONS.includes(id), id);
-  assert.deepEqual(SETTINGS_SECTIONS.filter((id) => !defaultSettingsOrder.includes(id)).sort(), ['data', 'rule-packs']);
+  assert.deepEqual(SETTINGS_SECTIONS.filter((id) => !defaultSettingsOrder.includes(id)).sort(), ['about', 'data', 'rule-packs']);
 });

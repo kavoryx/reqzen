@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: books-service
+  graphql:
+    http:
+      path: /api/graphql

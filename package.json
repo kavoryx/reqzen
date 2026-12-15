@@ -35,11 +35,16 @@
     "bench:check": "tsx bench/run.js --check",
     "bench:write": "tsx bench/run.js --write",
     "eval:check": "node eval/run.js --check && node eval/run.js --provider discovery --baseline eval/baseline.discovery.json --check",
-    "test": "node --test test/*.test.js test/characterisation/*.test.js test/ipc/*.test.js test/graphql/*.test.js test/ai/*.test.js test/chat/*.test.js test/ingest/*.test.js test/sample/*.test.js test/run/*.test.js test/auth/*.test.js test/script/*.test.js test/protocols/*.test.js test/streams/*.test.js test/grpc/*.test.js test/workspace/*.test.js test/session/*.test.js test/help/*.test.js test/profiles/*.test.js test/mcp/*.test.js test/cli/*.test.js test/ci/*.test.js test/readiness/*.test.js test/commands/*.test.js test/window/*.test.js test/keyboardMap.test.js test/rulePacks/*.test.js test/discovery/*.test.js test/eval/*.test.js",
+    "test": "node --test test/*.test.js test/characterisation/*.test.js test/ipc/*.test.js test/graphql/*.test.js test/ai/*.test.js test/chat/*.test.js test/ingest/*.test.js test/sample/*.test.js test/run/*.test.js test/auth/*.test.js test/script/*.test.js test/protocols/*.test.js test/streams/*.test.js test/grpc/*.test.js test/workspace/*.test.js test/session/*.test.js test/help/*.test.js test/profiles/*.test.js test/mcp/*.test.js test/cli/*.test.js test/ci/*.test.js test/readiness/*.test.js test/commands/*.test.js test/window/*.test.js test/keyboardMap.test.js test/rulePacks/*.test.js test/discovery/*.test.js test/update/*.test.js test/build/*.test.js test/eval/*.test.js",
     "e2e": "npm run build && playwright test --config e2e/playwright.config.ts",
     "e2e:update": "npm run build && playwright test --config e2e/playwright.config.ts --update-snapshots",
     "e2e:bg": "REQZEN_E2E_HIDDEN=1 playwright test --config e2e/playwright.config.ts",
-    "test:ui": "tsx --test ui/src/lib/*.test.ts ui/src/lib/graphql/*.test.ts ui/src/constants/*.test.ts ui/src/api/*.test.ts ui/src/components/*.test.ts ui/src/components/Icon/*.test.ts ui/src/components/ConfirmDialog/*.test.ts ui/src/components/ContextMenu/*.test.ts ui/src/state/*.test.ts ui/src/styles/*.test.ts ui/src/settings/*.test.ts ui/src/screens/Chat/*.test.ts ui/src/screens/Home/*.test.ts ui/src/screens/Agents/*.test.ts ui/src/screens/Readiness/*.test.ts ui/src/screens/Settings/*.test.ts ui/src/screens/RequestBuilder/stream/*.test.ts ui/src/help/*.test.ts ui/src/profiles/*.test.ts"
+    "test:ui": "tsx --test ui/src/lib/*.test.ts ui/src/lib/graphql/*.test.ts ui/src/constants/*.test.ts ui/src/api/*.test.ts ui/src/components/*.test.ts ui/src/components/Icon/*.test.ts ui/src/components/ConfirmDialog/*.test.ts ui/src/components/ContextMenu/*.test.ts ui/src/state/*.test.ts ui/src/styles/*.test.ts ui/src/settings/*.test.ts ui/src/screens/Chat/*.test.ts ui/src/screens/Home/*.test.ts ui/src/screens/Agents/*.test.ts ui/src/screens/Readiness/*.test.ts ui/src/screens/Settings/*.test.ts ui/src/screens/RequestBuilder/stream/*.test.ts ui/src/help/*.test.ts ui/src/profiles/*.test.ts",
+    "release:licenses": "node build/licenses.js check",
+    "release:notices": "node build/licenses.js notices",
+    "release:sbom": "node build/sbom.js",
+    "release:hygiene": "node build/hygiene.js",
+    "release:gate": "npm run release:verify && npm run release:licenses && npm run release:hygiene -- --require-terms"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",

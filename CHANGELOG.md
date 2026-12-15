@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- GraphQL: a Spring Boot service that only serves GraphQL (no REST controller) is now found and scanned; it was listed as "no endpoints" and the scan never started.
+- GraphQL: the scan detects Spring for GraphQL, Netflix DGS, NestJS or Kotlin from the build file, imports, annotations and config, uses the fitting rules when none were chosen, and asks before replacing rules you chose. A scan says which rules it used.
+- Settings › Scan rules: the saved preset stays selected after leaving Settings and after a restart; a "Rules in use" panel and "Detect rules from a project folder" show what the next scan uses.
+- Release engineering: signed update feed with checksum verification, stable and beta channels, staged rollout, rollback, release notes in About, licence gate and notices, SBOM, hygiene gate, versioned consent for hosted AI providers.
 - Plain HTTP and invalid-certificate options per environment; atomic, backed-up storage with recovery; `main.js` split into IPC registrars.
 - One operation identity for REST and GraphQL; one result classifier (success, partial, failed, blocked, network error).
 - Single redaction path for every model call; window guards (no new windows, confirmed external links, no permission prompts).
