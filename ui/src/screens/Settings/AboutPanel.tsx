@@ -31,12 +31,11 @@ export function AboutPanel({ onNotify }: { onNotify: (message: string, severity?
   return (
     <section className="settings-card about-panel" aria-label="About">
       <div className="card-title-row"><div><h2>About</h2><p>Version, licence and updates.</p></div></div>
-      {!info && <p>Loading...</p>}
-      {info && (
-        <>
-          <div data-setting-id="about.version" className="about-version"><strong data-testid="about-name">{info.name}</strong> <span data-testid="about-version">Version {info.version}</span> <small>Licence: {info.license}</small></div>
-          <div data-setting-id="about.privacy" className="about-privacy"><h3>Privacy</h3><p>{info.privacySummary}</p></div>
-          <div data-setting-id="about.release-notes" className="about-notes"><h3>What is new</h3><pre>{info.releaseNotes || 'No release notes for this version.'}</pre></div>
+      {/* The anchored blocks always render, so search can jump to them before the details have loaded. */}
+      <>
+          <div data-setting-id="about.version" className="about-version">{info ? <><strong data-testid="about-name">{info.name}</strong> <span data-testid="about-version">Version {info.version}</span> <small>Licence: {info.license}</small></> : <span>Loading...</span>}</div>
+          <div data-setting-id="about.privacy" className="about-privacy"><h3>Privacy</h3><p>{info?.privacySummary ?? ''}</p></div>
+          <div data-setting-id="about.release-notes" className="about-notes"><h3>What is new</h3><pre>{info ? (info.releaseNotes || 'No release notes for this version.') : ''}</pre></div>
           <div data-setting-id="about.notices" className="about-notices">
             <h3>Licences</h3>
             <div className="button-row">
@@ -67,8 +66,7 @@ export function AboutPanel({ onNotify }: { onNotify: (message: string, severity?
             </div>
             {check?.release?.notes && <div className="about-notes"><h4>Notes for {check.release.version}</h4><pre>{check.release.notes}</pre></div>}
           </div>
-        </>
-      )}
+      </>
     </section>
   );
 }

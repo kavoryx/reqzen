@@ -36,8 +36,8 @@ test('a build with no update feed says so plainly and offers no install', async 
 test('About can be found with Settings search', async () => {
   const { page } = launched;
   await page.getByRole('button', { name: 'Settings' }).first().click();
-  await page.getByRole('searchbox').first().fill('rollback');
-  await expect(page.getByRole('option', { name: /Updates/ }).or(page.getByText('Updates').first())).toBeVisible();
+  await page.getByRole('combobox', { name: 'Search settings' }).fill('rollback');
+  await expect(page.getByRole('option').filter({ hasText: /Updates/ }).first()).toBeVisible();
 });
 
 test('choosing a hosted AI provider asks for consent first; declining keeps the local model, agreeing selects it and is remembered', async () => {

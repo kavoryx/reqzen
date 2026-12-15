@@ -13,8 +13,8 @@ test.afterEach(async () => { await launched.close(); });
 
 async function openScanDialog(l: LaunchedApp) {
   await l.chooseFolder(books);
-  await l.page.getByRole('button', { name: 'Scan local project' }).first().click();
-  await expect(l.page.getByRole('dialog', { name: 'Choose projects to scan' }).or(l.page.getByText('Choose projects to scan'))).toBeVisible();
+  await l.page.getByRole('button', { name: /Scan a local project/i }).first().click();
+  await expect(l.page.getByRole('dialog', { name: 'Choose projects to scan' })).toBeVisible();
 }
 
 test('a GraphQL-only Spring Boot project is listed and scanned, and the catalog shows its operations', async () => {
