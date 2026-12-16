@@ -31,6 +31,7 @@ import { OAuthPrompt } from './components/OAuthPrompt.tsx';
 import { insecureOAuthAddress, type OAuthDraft } from './lib/oauth.ts';
 import { useNotice } from './state/useNotice.ts';
 import { resolveVariables, type ResponseMapping } from './requestVariables.mjs';
+import { initialEditor, presetText, readView, scanRulesNote, suggestionPrompt, suggestionsFrom, type ScanRulesView } from './screens/Settings/scanRulesModel.ts';
 import { inApiSearchScope, matchesApiSearchIntent, rankApiSearch, requestValuesFromDocument, updateRequestValuesFromDocument } from './apiSearch.mjs';
 import { methods } from './constants/http.ts';
 import { defaultPreferences, defaultSettingsOrder } from './constants/preferences.ts';
@@ -230,6 +231,10 @@ function App() {
   const [customFieldEditorOpen, setCustomFieldEditorOpen] = useState(false);
   const [scanRulesText, setScanRulesText] = useState('');
   const [scanRulesProblems, setScanRulesProblems] = useState<string[]>([]);
+  // The chosen preset lives here, not in the Settings screen, so it survives leaving and re-opening Settings.
+  const [scanRulesView, setScanRulesView] = useState<ScanRulesView | null>(null);
+  const [scanPreset, setScanPreset] = useState('spring');
+  const scanRulesDirty = useRef(false);
   const [aiStatus, setAiStatus] = useState('');
   const [aiKey, setAiKey] = useState('');
   const [docJob, setDocJob] = useState<Record<string, unknown>>({ state: 'idle' });
@@ -449,8 +454,16 @@ function App() {
     });
     setCustomRequests(arrayOf<Record<string, unknown>>(record(requestResult).requests));
     setTokenTypes(arrayOf<TokenType>(record(tokenResult).types));
-    const rules = record(record(scanResult).rules);
-    setScanRulesText((current) => current || JSON.stringify(rules, null, 2));
+    const view = readView(scanResult);
+    if (view) {
+      setScanRulesView(view);
+      // What was saved is shown again every time, unless the user is in the middle of editing it.
+      if (!scanRulesDirty.current) {
+        const editor = initialEditor(view);
+        setScanRulesText(editor.text);
+        setScanPreset(editor.presetId);
+      }
+    }
   }, [activeEnvironmentId, desktop, snapshot]);
 
   // The window material (vibrancy, Mica or none) decides whether the top bar and sidebar are see-through.
@@ -1429,6 +1442,7 @@ function App() {
       await showScanDocumentationStatus(result.documentation);
       setScanRefresh(false);
       setLocalProjects(null);
+      await afterScanRules(result.report, () => scanLocalProjects(projects));
     } catch (error) {
       notify(`The local scan failed: ${errorMessage(error)}`, 'error');
     } finally {
@@ -1498,6 +1512,7 @@ function App() {
       await showScanDocumentationStatus(result.documentation);
       setScanRefresh(false);
       setGithubProjectState(null);
+      await afterScanRules(result.report, () => scanGithubProjects(projects));
     } catch (error) {
       notify(`The GitHub scan failed: ${errorMessage(error)}`, 'error');
     } finally {
@@ -2174,14 +2189,22 @@ function App() {
   const saveScanRules = async () => {
     try {
       const rules = JSON.parse(scanRulesText);
-      const result = record(await desktop.saveScanRules({ rules }));
+      const result = record(await desktop.saveScanRules({ rules, presetId: scanPreset }));
       const problems = arrayOf<unknown>(record(result).problems).map(String);
       setScanRulesProblems(problems);
       const problem = resultError(result);
       if (problem) throw new Error(problems.length > 1 ? `${problems.length} problems, listed below the editor.` : problem);
       const saved = record(record(result).rules);
       setScanRulesText(JSON.stringify(saved, null, 2));
-      notify('Scan rules saved.', 'success');
+      scanRulesDirty.current = false;
+      const view = readView(result);
+      if (view) {
+        setScanRulesView(view);
+        const kind = saved.kind === 'graphql' ? 'graphql' : 'http';
+        const choice = view.selection[kind];
+        if (choice.presetId && choice.presetId !== 'custom') setScanPreset(choice.presetId);
+      }
+      notify(saved.kind === 'graphql' ? `GraphQL scan rules saved: ${String(saved.name || 'rule set')}. New scans use them.` : `Scan rules saved: ${String(saved.name || 'rule set')}.`, 'success');
     } catch (error) {
       notify(`Could not save scan rules: ${errorMessage(error)}`, 'error');
     }
@@ -2189,15 +2212,49 @@ function App() {
 
   const resetScanRules = async (presetId = 'spring') => {
     try {
-      const result = record(await desktop.getScanRules());
-      const presets = [...arrayOf<{ id: string; rules: Record<string, unknown> }>(record(result).presets), ...arrayOf<{ id: string; rules: Record<string, unknown> }>(record(result).graphqlPresets)];
+      const view = readView(await desktop.getScanRules());
+      if (!view) throw new Error('The scan rules could not be read.');
+      setScanRulesView(view);
       setScanRulesProblems([]);
-      const preset = presets.find((item) => item.id === presetId) || presets.find((item) => item.id === 'spring');
-      if (!preset) throw new Error('The selected scan preset is unavailable.');
-      setScanRulesText(JSON.stringify(preset.rules, null, 2));
-      notify(`${String(preset.rules.name || 'Preset')} loaded. Save to apply it.`, 'info');
+      const wanted = presetText(view, presetId) !== null ? presetId : 'spring';
+      const text = presetText(view, wanted);
+      if (text === null) throw new Error('The selected scan preset is unavailable.');
+      const name = String([...view.presets, ...view.graphqlPresets].find((item) => item.id === wanted)?.rules.name || 'Preset');
+      setScanRulesText(text);
+      setScanPreset(wanted);
+      scanRulesDirty.current = true;
+      notify(`${name} loaded. Save to apply it.`, 'info');
     } catch (error) {
       notify(`Could not reset scan rules: ${errorMessage(error)}`, 'error');
+    }
+  };
+
+  // After a scan: say which rules it used and, when the project looks like a different GraphQL stack than the chosen
+  // rules, ask whether to load the better fit (and scan again) or, when the scan already used it, whether to keep it.
+  const afterScanRules = async (report: unknown, rescan?: () => Promise<void>) => {
+    const note = scanRulesNote(report);
+    if (note) notify(note, 'info');
+    for (const suggestion of suggestionsFrom(report)) {
+      const prompt = suggestionPrompt(suggestion);
+      const yes = await confirmAction({ ...prompt, tone: 'caution' });
+      if (!yes) continue;
+      try {
+        const view = readView(await desktop.getScanRules());
+        const preset = view?.graphqlPresets.find((item) => item.id === suggestion.presetId);
+        if (!preset) throw new Error('That rule preset is not available.');
+        const saved = record(await desktop.saveScanRules({ rules: preset.rules, presetId: suggestion.presetId }));
+        const problem = resultError(saved);
+        if (problem) throw new Error(problem);
+        const next = readView(saved);
+        if (next) setScanRulesView(next);
+        scanRulesDirty.current = false;
+        setScanRulesText(JSON.stringify(preset.rules, null, 2));
+        setScanPreset(suggestion.presetId);
+        notify(`GraphQL rules saved: ${suggestion.name}.`, 'success');
+        if (!suggestion.applied && rescan) { await rescan(); return; }
+      } catch (error) {
+        notify(`Could not load the suggested rules: ${errorMessage(error)}`, 'error');
+      }
     }
   };
 
@@ -3086,7 +3143,10 @@ function App() {
               onDeleteToken={(token) => { void deleteTokenType(token); }}
               scanRulesText={scanRulesText}
               scanRulesProblems={scanRulesProblems}
-              onScanRulesText={(text) => { setScanRulesText(text); setScanRulesProblems([]); }}
+              scanRulesView={scanRulesView}
+              scanPreset={scanPreset}
+              onScanPreset={setScanPreset}
+              onScanRulesText={(text) => { scanRulesDirty.current = true; setScanRulesText(text); setScanRulesProblems([]); }}
               onSaveScanRules={() => { void saveScanRules(); }}
               onResetScanRules={(presetId) => { void resetScanRules(presetId); }}
               docJob={docJob}

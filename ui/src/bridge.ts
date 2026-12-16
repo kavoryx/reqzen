@@ -74,6 +74,16 @@ export interface DesktopBridge {
   fetchToken: (input: Record<string, unknown>) => Promise<unknown>;
   getScanRules: () => Promise<unknown>;
   saveScanRules: (input: Record<string, unknown>) => Promise<unknown>;
+  aboutInfo: () => Promise<unknown>;
+  aboutNotices: () => Promise<unknown>;
+  updateStatus: () => Promise<unknown>;
+  updateCheck: () => Promise<unknown>;
+  updateApply: (input: Record<string, unknown>) => Promise<unknown>;
+  updateRollback: (input: Record<string, unknown>) => Promise<unknown>;
+  updateChannel: (input: Record<string, unknown>) => Promise<unknown>;
+  consentStatus: (input: Record<string, unknown>) => Promise<unknown>;
+  consentAccept: (input: Record<string, unknown>) => Promise<unknown>;
+  suggestScanRules: (input: Record<string, unknown>) => Promise<unknown>;
   pickFolder: () => Promise<{ ok: boolean; path?: string; cancelled?: boolean }>;
   findLocalProjects: (input: Record<string, unknown>) => Promise<unknown>;
   findGitHubProjects: (input: Record<string, unknown>) => Promise<unknown>;

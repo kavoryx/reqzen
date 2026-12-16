@@ -32,6 +32,14 @@
 .scan-preset span { color: var(--muted); font-size: var(--font-size-2xs); }
 .scan-preset:hover { border-color: var(--accent-ring); }
 .scan-preset.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.scan-preset-inuse { font-style: normal; color: var(--accent); font-size: var(--font-size-2xs); font-weight: 600; }
+.scan-in-use { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
+.scan-in-use h3 { margin: 0 0 6px; font-size: var(--font-size-sm); }
+.scan-in-use ul, .scan-detect-result ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.scan-in-use small { color: var(--muted); font-size: var(--font-size-2xs); }
+.scan-detect { margin: 0 0 10px; }
+.scan-detect-result { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.scan-detect-result li { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: var(--font-size-sm); }
 .scan-rule-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; margin-bottom: 4px; }
 .scan-rule-toolbar .field { margin-bottom: 0; }
 .token-generator { display: grid; gap: 7px; margin: 11px 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
@@ -97,3 +105,7 @@
 .context-menu button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .context-menu button.danger { color: var(--danger); }
 .context-menu-separator { margin: 4px 0; border: 0; border-top: 1px solid var(--border-strong); }
+.about-panel h3 { margin: 14px 0 6px; font-size: var(--font-size-sm); }
+.about-panel pre { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: var(--font-size-2xs); padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
+.about-version { display: flex; gap: 10px; align-items: baseline; }
+.consent-dialog .legal-draft { color: var(--muted); }

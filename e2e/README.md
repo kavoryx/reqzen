@@ -21,6 +21,10 @@ On Linux without a display, prefix with `xvfb-run --auto-servernum --`.
 | `visual.spec.ts` | macOS-only screenshots of Home, Catalog, Builder and Settings, light and dark, at 1280×800 and 1920×1080. |
 | `a11y.spec.ts` | Automatic accessibility check (axe) on the same four screens. Serious or critical findings fail. |
 | `links.spec.ts` | Links in the page cannot navigate the app window or open windows (SEC-A04). |
+| `graphql-scan-flow.spec.ts` | The real flow: Scan local project, a GraphQL-only Spring Boot service is listed and scanned, rules used are named, suggested rules are offered. |
+| `scan-rules.spec.ts` | Settings › Scan rules remembers the chosen preset (also after a restart) and detects rules from a folder. |
+| `about-updates.spec.ts` | Settings › About, updates with no feed, and the hosted-AI consent dialog. |
+| `coverage.json` | Which spec covers which IPC area. `test/e2eCoverage.test.js` fails when a new area has none. |
 | `helpers/` | `launchApp` (temporary profile, dialog stubs), `workspace` (fixture server + snapshot), `journey` (shared steps). |
 
 ## Screenshot baselines

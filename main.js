@@ -94,6 +94,8 @@ app.whenReady().then(() => {
   gitClone.resetDir(path.join(ctx.githubClonesDir, 'tmp'));
   ctx.scanRulesFile = path.join(app.getPath('userData'), 'scan-rules.json');
   ctx.graphqlRulesFile = path.join(app.getPath('userData'), 'graphql-rules.json');
+  ctx.scanRulesSelectionFile = path.join(app.getPath('userData'), 'scan-rules-selection.json');
+  ctx.consentFile = path.join(app.getPath('userData'), 'consent.json');
   ctx.graphqlSchemasFile = path.join(app.getPath('userData'), 'graphql-schemas.json');
   ctx.docsFile = path.join(app.getPath('userData'), 'api-docs.json');
   ctx.docSettingsFile = path.join(app.getPath('userData'), 'doc-agent-settings.json');

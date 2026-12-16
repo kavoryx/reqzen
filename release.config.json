@@ -17,7 +17,10 @@
         "app/**/*",
         "build/icon.png",
         "build/icon-mac.png",
-        "package.json"
+        "package.json",
+        "CHANGELOG.md",
+        "LICENSE",
+        "THIRD-PARTY-NOTICES.md"
       ]
     },
     "directories": {
@@ -74,5 +77,12 @@
       "source": "${productName}-${version}-x64.dmg",
       "published": "${productName}-macOS-Intel-${version}-x64.dmg"
     }
-  ]
+  ],
+  "updates": {
+    "feedUrl": "",
+    "channels": [
+      "stable",
+      "beta"
+    ]
+  }
 }

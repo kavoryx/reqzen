@@ -4,10 +4,13 @@ import { confirmAction } from '../../components/ConfirmDialog/index.tsx';
 import { discardGuidance } from '../../lib/confirmations.ts';
 import { Icon, type IconName } from '../../components/Icon/index.tsx';
 import { RulePacks } from './RulePacks.tsx';
+import { folderLine, inUseRows, isInUse, type FolderSuggestion, type ScanRulesView } from './scanRulesModel.ts';
 import { describeProbe, looksLikeEmbeddingModel, type ModelProbeResult } from '../../lib/aiModels.ts';
 import { api } from '../../api/client';
 import { arrayOf, errorMessage, record } from '../../bridge';
 import { DataPanel } from './DataPanel.tsx';
+import { AboutPanel } from './AboutPanel.tsx';
+import { ConsentDialog, consentNeeded, type Consent } from '../../components/ConsentDialog.tsx';
 import { describeOAuth } from '../../lib/oauth.ts';
 import { EnvironmentCookies } from './EnvironmentCookies.tsx';
 import { SettingsSearch } from './SettingsSearch.tsx';
@@ -91,6 +94,9 @@ export function Settings({
   onDeleteToken,
   scanRulesText,
   scanRulesProblems = [],
+  scanRulesView = null,
+  scanPreset,
+  onScanPreset,
   onScanRulesText,
   onSaveScanRules,
   onResetScanRules,
@@ -143,6 +149,9 @@ export function Settings({
   onDeleteToken: (token: TokenType) => void;
   scanRulesText: string;
   scanRulesProblems?: string[];
+  scanRulesView?: ScanRulesView | null;
+  scanPreset: string;
+  onScanPreset: (presetId: string) => void;
   onScanRulesText: (text: string) => void;
   onSaveScanRules: () => void;
   onResetScanRules: (presetId?: string) => void;
@@ -171,7 +180,9 @@ export function Settings({
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
   const [modelsError, setModelsError] = useState('');
-  const [scanPreset, setScanPreset] = useState('spring');
+  const setScanPreset = onScanPreset;
+  const [detected, setDetected] = useState<{ folder: string; projects: FolderSuggestion[]; notes: string[] } | null>(null);
+  const [detecting, setDetecting] = useState(false);
   const [searchInstructions, setSearchInstructions] = useState(preferences.apiSearch.instructions);
   const [historyStatus, setHistoryStatus] = useState('');
   const [responseMappings, setResponseMappings] = useState<ResponseMapping[]>([]);
@@ -203,7 +214,16 @@ export function Settings({
     setAvailableModels([]);
     setModelsError('');
   }, [docsSettings.baseUrl, docsSettings.model, docsSettings.chatModel, docsSettings.embeddingModel, docsSettings.provider, docsSettings.dailyTokenBudget]);
+  const [pendingConsent, setPendingConsent] = useState<{ provider: string; consent: Consent } | null>(null);
   const changeProvider = (next: string) => {
+    if (next !== 'local' && next !== String(docsSettings.provider || 'local')) {
+      // A hosted provider receives redacted questions, so the person agrees to the current wording before it can be chosen.
+      void consentNeeded(next).then((needed) => { if (needed) setPendingConsent({ provider: next, consent: needed }); else applyProvider(next); }).catch(() => undefined);
+      return;
+    }
+    applyProvider(next);
+  };
+  const applyProvider = (next: string) => {
     const currentProvider = String(docsSettings.provider || 'local');
     setProvider(next);
     setProviderBaseUrl(currentProvider === next
@@ -358,6 +378,7 @@ export function Settings({
   const dataNav: { id: SettingsSection; title: string; caption: string; icon: IconName } = { id: 'data', title: 'Data', caption: 'Backups and restore', icon: 'database' };
   // Rule packs (step S47) are behind the `rulepacks` flag, so the page is not in the list until it is on. Like Data, it is not reorderable.
   const packsNav: { id: SettingsSection; title: string; caption: string; icon: IconName } = { id: 'rule-packs', title: 'Rule packs', caption: 'Community scan rules', icon: 'package' };
+  const aboutNav: { id: SettingsSection; title: string; caption: string; icon: IconName } = { id: 'about', title: 'About', caption: 'Version and updates', icon: 'info' };
   const guardInput = (key: 'depth' | 'fields' | 'aliases') => (
     <input
       type="number"
@@ -373,7 +394,7 @@ export function Settings({
   );
   const orderedNav = [...preferences.settingsOrder
     .map((id) => nav.find((item) => item.id === id))
-    .filter((item): item is typeof nav[number] => Boolean(item)), ...(rulePacksEnabled ? [packsNav] : []), dataNav];
+    .filter((item): item is typeof nav[number] => Boolean(item)), ...(rulePacksEnabled ? [packsNav] : []), dataNav, aboutNav];
   const reorderSettings = (source: SettingsSection, target: SettingsSection) => {
     if (source === target) return;
     const next = [...preferences.settingsOrder];
@@ -428,6 +449,7 @@ export function Settings({
   };
   return (
     <div className="settings-page">
+      {pendingConsent && <ConsentDialog subject={pendingConsent.provider} consent={pendingConsent.consent} onDone={(agreed) => { const next = pendingConsent.provider; setPendingConsent(null); if (agreed) applyProvider(next); }} />}
       <div className="page-heading settings-heading"><div><p className="breadcrumb">WORKSPACE <span>/</span> SETTINGS</p><h1>Settings</h1><p className="page-description">Make Reqzen work the way you do.</p></div></div>
       <SettingsSearch query={searchQuery} onQuery={setSearchQuery} results={searchResults} onSelect={openSetting} inputRef={searchInputRef} chatEnabled={chatEnabled} />
       <div className="settings-layout">
@@ -823,6 +845,44 @@ export function Settings({
           {section === 'scan-rules' && (
             <section className="settings-card">
               <div className="card-title-row"><div><h2>Scan rules</h2><p>Choose a framework preset or edit annotation and route rules.</p></div></div>
+              <div data-setting-id="scan-rules.in-use" className="scan-in-use" role="status" aria-label="Scan rules in use">
+                <h3>Rules in use</h3>
+                {inUseRows(scanRulesView).length === 0 && <p>Loading the saved rules...</p>}
+                <ul>
+                  {inUseRows(scanRulesView).map((row) => (
+                    <li key={row.kind} data-rules-kind={row.kind}><strong>{row.label}:</strong> <span data-rules-name>{row.name}</span> <small>{row.status}</small></li>
+                  ))}
+                </ul>
+              </div>
+              <div data-setting-id="scan-rules.detect" className="scan-detect">
+                <Button disabled={detecting} onClick={async () => {
+                  setDetecting(true);
+                  try {
+                    const picked = await api.pickFolder();
+                    if (!picked.ok || !picked.path) return;
+                    const result = record(await api.suggestScanRules({ folder: picked.path }));
+                    if (result.ok !== true) { onNotify(arrayOf<string>(result.problems).join(' ') || 'The folder could not be inspected.', 'error'); return; }
+                    setDetected({ folder: picked.path, projects: arrayOf<FolderSuggestion>(result.projects), notes: arrayOf<string>(result.notes) });
+                  } catch (error) {
+                    onNotify(`Could not inspect the folder: ${errorMessage(error)}`, 'error');
+                  } finally {
+                    setDetecting(false);
+                  }
+                }}><Icon name="search" /> Detect rules from a project folder</Button>
+                {detected && (
+                  <div className="scan-detect-result" role="status" aria-label="Detected scan rules">
+                    {detected.projects.length === 0 && <p>No API projects were found in that folder.</p>}
+                    <ul>
+                      {detected.projects.map((project: FolderSuggestion) => (
+                        <li key={project.path || project.name}>
+                          <span>{folderLine(project)}</span>
+                          {project.graphql && !project.graphql.matchesCurrent && <Button onClick={() => { onResetScanRules(project.graphql ? project.graphql.presetId : ''); }}>Load {project.graphql.name}</Button>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
               <div data-setting-id="scan-rules.presets" className="scan-preset-grid" role="radiogroup" aria-label="Source scanning approach">
                 {[
                   ['spring', 'Spring', 'Java annotations'],
@@ -839,6 +899,7 @@ export function Settings({
                 ].map(([id, title, detail]) => (
                   <button type="button" key={id} role="radio" aria-checked={scanPreset === id} className={`scan-preset ${scanPreset === id ? 'selected' : ''}`} onClick={() => setScanPreset(id)}>
                     <strong>{title}</strong><span>{detail}</span>
+                    {isInUse(scanRulesView, id) && <em className="scan-preset-inuse">In use</em>}
                   </button>
                 ))}
               </div>
@@ -888,6 +949,7 @@ export function Settings({
             </section>
           )}
           {section === 'data' && <DataPanel onNotify={onNotify} />}
+          {section === 'about' && <AboutPanel onNotify={onNotify} />}
           {section === 'privacy' && (
             <section className="settings-card privacy-settings">
               <div className="card-title-row"><div><h2>Privacy and data</h2><p>Reqzen is designed to keep you in control of your code and requests.</p></div></div>

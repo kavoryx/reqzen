@@ -64,6 +64,8 @@ test('data saved in one profile is not visible in another, and is still there wh
 test('a sensitive profile refuses hosted AI providers, even if one was saved before the mark', async (t) => {
   const base = sandbox(t);
   const app = await boot(base);
+  assert.equal((await app.call('docs:settings', { provider: 'claude' })).code, 'E_CONSENT_REQUIRED', 'a hosted provider needs the consent answer first');
+  assert.equal((await app.call('consent:accept', { kind: 'hosted-ai', subject: 'claude', version: 1 })).ok, true);
   assert.equal((await app.call('docs:settings', { provider: 'claude' })).ok, true);
   assert.equal((await app.call('docs:get')).provider, 'claude');
   assert.equal((await app.call('docs:get')).profileSensitive, false);

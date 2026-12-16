@@ -1,0 +1,8 @@
+{
+  "note": "Licence policy for third-party packages (docs/15 section 3). Draft only. Review required by Legal, Compliance, or relevant Omnissa control owner before a public release. Identifiers are SPDX.",
+  "allow": ["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD", "BlueOak-1.0.0", "CC0-1.0", "Unlicense", "Python-2.0", "CC-BY-4.0"],
+  "devAllow": ["MPL-2.0", "WTFPL"],
+  "deny": ["GPL-2.0", "GPL-3.0", "AGPL-3.0", "LGPL-2.1", "LGPL-3.0", "SSPL-1.0", "BUSL-1.1", "CC-BY-NC-4.0", "Commons-Clause"],
+  "bundled": ["react", "react-dom", "scheduler"],
+  "exceptions": {}
+}

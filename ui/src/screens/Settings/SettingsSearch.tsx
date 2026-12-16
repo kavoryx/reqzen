@@ -5,7 +5,7 @@ import type { SettingResult } from '../../settings/search.ts';
 const SECTION_TITLES: Record<string, string> = {
   appearance: 'Appearance', shortcuts: 'Keyboard shortcuts', 'api-search': 'API search', contracts: 'API contracts',
   environments: 'Environments', tokens: 'Token types', variables: 'Variables', ai: 'AI model and provider',
-  'scan-rules': 'Scan rules', documentation: 'Documentation', privacy: 'Privacy and data', data: 'Data',
+  'scan-rules': 'Scan rules', documentation: 'Documentation', privacy: 'Privacy and data', data: 'Data', about: 'About',
 };
 
 export function sectionTitle(section: string): string {

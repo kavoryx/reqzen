@@ -4,7 +4,7 @@ export type View = 'home' | 'catalog' | 'collections' | 'settings';
 
 export type LibraryTab = 'collections' | 'favorites' | 'recent' | 'saved-requests' | 'hidden-apis';
 
-export type SettingsSection = 'appearance' | 'shortcuts' | 'api-search' | 'contracts' | 'environments' | 'variables' | 'tokens' | 'ai' | 'documentation' | 'scan-rules' | 'rule-packs' | 'privacy' | 'data';
+export type SettingsSection = 'appearance' | 'shortcuts' | 'api-search' | 'contracts' | 'environments' | 'variables' | 'tokens' | 'ai' | 'documentation' | 'scan-rules' | 'rule-packs' | 'privacy' | 'data' | 'about';
 
 export type Severity = 'success' | 'error' | 'info';
 

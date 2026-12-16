@@ -1,0 +1,4 @@
+{
+  "note": "Release keys this build trusts. Add the public half of the release key here when it is created (docs/RELEASING.md). The private key is a CI secret and is never committed.",
+  "keys": []
+}

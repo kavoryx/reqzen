@@ -15,7 +15,41 @@ permissions:
   contents: read
 
 jobs:
+  # Nothing is built unless the version matches, every licence is allowed and the repository is free of secrets and banned terms.
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: npm
+      - run: npm ci
+      - name: Verify release configuration
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: npm run release:verify
+      - name: Licence gate (fails on an unknown or incompatible licence)
+        run: npm run release:licenses
+      - name: Hygiene gate (banned terms from a private variable, secrets, fixture secrets)
+        env:
+          REQZEN_BANNED_TERMS: ${{ secrets.REQZEN_BANNED_TERMS }}
+        run: npm run release:hygiene -- --require-terms
+      - name: Third-party notices and SBOM
+        env:
+          SOURCE_DATE_EPOCH: "0"
+        run: |
+          node build/licenses.js notices --out THIRD-PARTY-NOTICES.md
+          node build/sbom.js --out sbom.cdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compliance
+          path: |
+            THIRD-PARTY-NOTICES.md
+            sbom.cdx.json
+
   windows:
+    needs: gate
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +74,7 @@ jobs:
           if-no-files-found: error
 
   macos:
+    needs: gate
     runs-on: macos-latest
     strategy:
       fail-fast: false
@@ -95,6 +130,23 @@ jobs:
         run: npm run release:verify
       - name: Label installers by platform
         run: node scripts/release-config.cjs label release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: compliance
+          path: release-assets/compliance
+      - name: Checksums and signed update feed
+        env:
+          REQZEN_FEED_KEY: ${{ secrets.REQZEN_FEED_KEY }}
+          REQZEN_FEED_KEY_ID: ${{ vars.REQZEN_FEED_KEY_ID }}
+          UPDATE_BASE_URL: ${{ vars.UPDATE_BASE_URL }}
+        run: |
+          (cd release-assets && find windows macos-x64 macos-arm64 -type f \( -name '*.exe' -o -name '*.dmg' \) -exec sha256sum {} + > compliance/SHA256SUMS.txt)
+          if [ -n "$REQZEN_FEED_KEY" ] && [ -n "$UPDATE_BASE_URL" ]; then
+            node build/sign.js make-feed --assets release-assets --channel stable --base-url "$UPDATE_BASE_URL" > release-assets/compliance/update-feed.json
+            node build/sign.js sign-feed release-assets/compliance/update-feed.json --key-id "$REQZEN_FEED_KEY_ID"
+          else
+            echo "No feed key or update address configured: the update feed is not published."
+          fi
       - name: Publish installers to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,5 +156,6 @@ jobs:
           release-assets/windows/*.exe
           release-assets/macos-x64/*.dmg
           release-assets/macos-arm64/*.dmg
+          release-assets/compliance/*
           --title "$RELEASE_TAG"
           --generate-notes

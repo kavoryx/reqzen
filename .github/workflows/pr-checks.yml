@@ -26,7 +26,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Run tests and enforce line coverage
-        run: node --test --experimental-test-coverage --test-coverage-lines="${TEST_COVERAGE_THRESHOLD}" --test-coverage-exclude=main.js --test-coverage-exclude=lib/window.js --test-coverage-exclude=lib/scanWorker.js --test-coverage-exclude='lib/ipc/**' test/*.test.js test/characterisation/*.test.js test/ipc/*.test.js test/graphql/*.test.js test/ai/*.test.js test/chat/*.test.js test/eval/*.test.js test/commands/*.test.js test/window/*.test.js test/run/*.test.js test/auth/*.test.js test/script/*.test.js test/protocols/*.test.js test/streams/*.test.js test/grpc/*.test.js test/workspace/*.test.js test/session/*.test.js test/help/*.test.js test/profiles/*.test.js test/keyboardMap.test.js
+        run: node --test --experimental-test-coverage --test-coverage-lines="${TEST_COVERAGE_THRESHOLD}" --test-coverage-exclude=main.js --test-coverage-exclude=lib/window.js --test-coverage-exclude=lib/scanWorker.js --test-coverage-exclude='lib/ipc/**' test/*.test.js test/characterisation/*.test.js test/ipc/*.test.js test/graphql/*.test.js test/ai/*.test.js test/chat/*.test.js test/eval/*.test.js test/commands/*.test.js test/window/*.test.js test/run/*.test.js test/auth/*.test.js test/script/*.test.js test/protocols/*.test.js test/streams/*.test.js test/grpc/*.test.js test/workspace/*.test.js test/session/*.test.js test/help/*.test.js test/profiles/*.test.js test/keyboardMap.test.js test/update/*.test.js test/build/*.test.js test/rulePacks/*.test.js test/discovery/*.test.js
+      - name: Licence and hygiene gates
+        run: |
+          npm run release:licenses
+          npm run release:hygiene
       - name: Run UI unit tests
         run: npx tsx --test ui/src/lib/*.test.ts ui/src/lib/graphql/*.test.ts ui/src/constants/*.test.ts ui/src/api/*.test.ts ui/src/components/*.test.ts ui/src/components/Icon/*.test.ts ui/src/components/ConfirmDialog/*.test.ts ui/src/components/ContextMenu/*.test.ts ui/src/state/*.test.ts ui/src/styles/*.test.ts ui/src/settings/*.test.ts ui/src/screens/Chat/*.test.ts ui/src/screens/Home/*.test.ts ui/src/screens/Agents/*.test.ts ui/src/screens/Readiness/*.test.ts ui/src/screens/Settings/*.test.ts
       - name: AI evaluation (stub provider, no model and no network)

@@ -30,7 +30,7 @@ test('every registry entry has a control in the screen', () => {
 });
 
 test('every entry has a label, a description and at least one keyword, and sections are valid', () => {
-  const sections = ['appearance', 'shortcuts', 'api-search', 'contracts', 'environments', 'variables', 'tokens', 'ai', 'documentation', 'scan-rules', 'privacy', 'data'];
+  const sections = ['appearance', 'shortcuts', 'api-search', 'contracts', 'environments', 'variables', 'tokens', 'ai', 'documentation', 'scan-rules', 'privacy', 'data', 'about'];
   for (const entry of registry) {
     assert.ok(entry.label.trim() && entry.description.trim() && entry.keywords.length > 0, entry.id);
     assert.ok(sections.includes(entry.section), `${entry.id}: unknown section ${entry.section}`);

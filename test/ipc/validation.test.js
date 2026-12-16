@@ -10,7 +10,7 @@ const channels = fs.readdirSync(dir).filter((n) => n.endsWith('.js') && !['index
   .flatMap((n) => [...fs.readFileSync(path.join(dir, n), 'utf8').matchAll(/ipcMain\.handle\('([^']+)'/g)].map((m) => m[1]));
 
 test('every registered channel has a schema, and every schema belongs to a channel', () => {
-  assert.equal(channels.length, 199);
+  assert.equal(channels.length, 209);
   assert.deepEqual([...channels].sort(), Object.keys(schemas).sort());
 });
 

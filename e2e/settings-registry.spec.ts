@@ -13,7 +13,7 @@ test('every rendered data-setting-id is in the registry, and every section shows
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
   const known = new Set(registry.map((entry) => entry.anchor));
   const sections = await page.locator('.settings-nav > button').count();
-  expect(sections).toBe(12);
+  expect(sections).toBe(13); // 12 original sections plus About (S68)
   const seen: string[] = [];
   const unanchored: string[] = [];
   for (let index = 0; index < sections; index += 1) {
