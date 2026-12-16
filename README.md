@@ -143,7 +143,7 @@ npm run dist:win
 
 The installer is written to `release\` as `Reqzen-<version>-x64.exe`. The installer is unsigned; executable resources are edited during packaging. Build Windows packages on Windows rather than relying on cross-platform packaging.
 
-Installer packaging, the next release version, and the published filename for each platform are maintained in `release.config.json`. After changing its version, run `npm run release:sync` to update `package.json` and `package-lock.json`, then run `npm run release:verify` before opening a release pull request. Both the local installer scripts and the release workflow use `electron-builder.config.cjs` to read this configuration. Packaging uses a pinned electron-builder prerelease; pull requests that change packaging dependencies or configuration build Windows and macOS installers in CI. Releases are uploaded by GitHub Actions, not electron-builder's auto-update publishing.
+Installer packaging, the next release version, and the published filename for each platform are maintained in `release.config.json`. After changing its version, run `npm run release:sync` to update `package.json` and `package-lock.json`, then run `npm run release:verify` before opening a release pull request. Both the local installer scripts and the release workflow use `electron-builder.config.cjs` to read this configuration. Packaging uses a pinned electron-builder prerelease; pull requests that change packaging dependencies or configuration build Windows and macOS installers in CI. The unsigned installer previews are available as artifacts of the Installer validation workflow; macOS previews are not notarized. Releases are uploaded by GitHub Actions, not electron-builder's auto-update publishing.
 
 ### Build macOS disk images
 
