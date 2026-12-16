@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { launchApp, type LaunchedApp } from './helpers/launchApp';
 
@@ -58,10 +57,8 @@ test('saving the suggested rules makes Settings show them, also after the app is
 });
 
 test('rules the user chose are kept; a better fit is offered, and Keep my rules leaves them alone', async () => {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-e2e-rules-'));
   launched = await launchApp({
     size: { width: 1440, height: 1000 },
-    userData: profile,
     seed: (dir) => {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const scanRules = require(path.resolve(__dirname, '..', 'lib', 'scanRules.js')) as { GRAPHQL_PRESETS: Record<string, unknown>; validate(r: unknown): { value: unknown } };
@@ -79,7 +76,6 @@ test('rules the user chose are kept; a better fit is offered, and Keep my rules 
   await page.getByRole('button', { name: 'Settings' }).first().click();
   await page.locator('.settings-nav > button').filter({ has: page.locator('strong', { hasText: /^Scan rules$/ }) }).click();
   await expect(page.getByRole('status', { name: 'Scan rules in use' })).toContainText('Netflix DGS');
-  fs.rmSync(profile, { recursive: true, force: true });
 });
 
 test('Load rules and scan again replaces the chosen rules and scans with the new ones', async () => {
