@@ -63,6 +63,7 @@ test('rules the user chose are kept; a better fit is offered, and Keep my rules 
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const scanRules = require(path.resolve(__dirname, '..', 'lib', 'scanRules.js')) as { GRAPHQL_PRESETS: Record<string, unknown>; validate(r: unknown): { value: unknown } };
       fs.writeFileSync(path.join(dir, 'graphql-rules.json'), JSON.stringify(scanRules.validate(scanRules.GRAPHQL_PRESETS['graphql-dgs']).value));
+      fs.writeFileSync(path.join(dir, 'preferences.json'), JSON.stringify({ scanMode: 'chosen' }));
     },
   });
   const { page } = launched;
@@ -85,6 +86,7 @@ test('Load rules and scan again replaces the chosen rules and scans with the new
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const scanRules = require(path.resolve(__dirname, '..', 'lib', 'scanRules.js')) as { GRAPHQL_PRESETS: Record<string, unknown>; validate(r: unknown): { value: unknown } };
       fs.writeFileSync(path.join(dir, 'graphql-rules.json'), JSON.stringify(scanRules.validate(scanRules.GRAPHQL_PRESETS['graphql-dgs']).value));
+      fs.writeFileSync(path.join(dir, 'preferences.json'), JSON.stringify({ scanMode: 'chosen' }));
     },
   });
   const { page } = launched;

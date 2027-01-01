@@ -50,7 +50,7 @@ async function openDialog() {
   await expect(dialog).toBeVisible();
   return dialog;
 }
-const widthOf = (dialog: ReturnType<LaunchedApp['page']['getByRole']>) => dialog.evaluate((el) => el.getBoundingClientRect().width);
+const widthOf = (dialog: ReturnType<LaunchedApp['page']['getByRole']>) => dialog.evaluate((el) => (el as HTMLElement).offsetWidth);
 
 test('a dialog can be resized by dragging its corner, is remembered, and resets with a double-click', async () => {
   const { page } = launched;

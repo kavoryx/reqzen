@@ -17,11 +17,11 @@ const scanRules = require(path.join(repoRoot, 'lib', 'scanRules.js')) as { GRAPH
 let launched: LaunchedApp;
 let dir = '';
 let server: http.Server;
-let servedPath = '/graphql/';
+let servedPath = '/api/graphql/';
 let seen: string[] = [];
 
 test.beforeEach(async () => {
-  servedPath = '/graphql/'; seen = [];
+  servedPath = '/api/graphql/'; seen = [];
   server = http.createServer((req, res) => {
     seen.push(`${req.method} ${req.url}`);
     req.resume();
@@ -68,17 +68,17 @@ test('a server that only answers /graphql/ is reached, the user is told, and the
   await send().click();
   await expect(result()).toContainText('o-1');
   await expect(launched.page.getByText(/answered 404 for the address as written/)).toBeVisible();
-  expect(seen).toEqual(['POST /graphql', 'POST /graphql/']);
+  expect(seen).toEqual(['POST /api/graphql', 'POST /api/graphql/']);
   seen = [];
   await send().click();
   await expect(result()).toContainText('o-1');
-  expect(seen).toEqual(['POST /graphql/']);
+  expect(seen).toEqual(['POST /api/graphql/']);
 });
 
 test('a server that answers /graphql normally is sent one request and shows no note', async () => {
-  servedPath = '/graphql';
+  servedPath = '/api/graphql';
   await send().click();
   await expect(result()).toContainText('o-1');
   await expect(launched.page.getByText(/answered 404 for the address as written/)).toHaveCount(0);
-  expect(seen).toEqual(['POST /graphql']);
+  expect(seen).toEqual(['POST /api/graphql']);
 });

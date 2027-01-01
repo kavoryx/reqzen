@@ -57,6 +57,7 @@ test('"Only the rules I choose" in Settings keeps to the chosen rules and the ch
   await page.getByRole('button', { name: 'Settings' }).first().click();
   await page.getByRole('button', { name: /Scan rules/ }).first().click();
   await expect(page.locator('[data-setting-id="scan-rules.mode"] select')).toHaveValue('chosen');
+  await page.getByRole('button', { name: 'Home' }).first().click();
   await openProjects(launched);
   await expect(page.getByRole('group', { name: /Parts of orders-service to scan/ })).toHaveCount(0);
 });
