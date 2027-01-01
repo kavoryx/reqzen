@@ -8,7 +8,7 @@ import { Button } from '../../components/Button.tsx';
 import { ConfirmDialog } from '../../components/ConfirmDialog/index.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { resultError } from '../../lib/results.ts';
-import { libraryItem, sameLibraryItem } from '../../lib/snapshot.ts';
+import { libraryItem, libraryItemKey, libraryItemLabel, sameLibraryItem } from '../../lib/snapshot.ts';
 import type { Operation } from '../../types/api.ts';
 import type { RecentApi } from '../../types/request.ts';
 import type { LibraryTab, Severity } from '../../types/ui.ts';
@@ -105,12 +105,12 @@ export function Collections({
   const operationFor = (item: LibraryItem) => operations.find((operation) =>
     sameLibraryItem(libraryItem(operation), item));
   const favorites = library.favourites.filter((item) =>
-    `${item.httpMethod} ${item.pathTemplate} ${item.serviceName} ${item.summary}`.toLowerCase().includes(normalizedQuery));
+    `${item.httpMethod} ${libraryItemLabel(item)} ${item.pathTemplate} ${item.serviceName} ${item.summary}`.toLowerCase().includes(normalizedQuery));
   const collections = library.collections.filter((collection) =>
-    `${collection.name} ${collection.items.map((item) => `${item.httpMethod} ${item.pathTemplate} ${item.serviceName}`).join(' ')}`
+    `${collection.name} ${collection.items.map((item) => `${item.httpMethod} ${libraryItemLabel(item)} ${item.pathTemplate} ${item.serviceName}`).join(' ')}`
       .toLowerCase().includes(normalizedQuery));
   const hiddenApis = library.hiddenApis.filter((item) =>
-    `${item.httpMethod} ${item.pathTemplate} ${item.serviceName}`.toLowerCase().includes(normalizedQuery));
+    `${item.httpMethod} ${libraryItemLabel(item)} ${item.pathTemplate} ${item.serviceName}`.toLowerCase().includes(normalizedQuery));
   const savedRequests = customRequests.filter((item) =>
     `${item.name || ''} ${item.method || ''} ${item.url || ''}`.toLowerCase().includes(normalizedQuery));
   const tabs: Array<{ id: LibraryTab; label: string; count: number }> = [
@@ -156,7 +156,7 @@ export function Collections({
               </div>
               {collection.items.map((item) => {
                 const operation = operationFor(item);
-                return <div key={item.operationId} className="saved-item"><button type="button" className="saved-item-main" onClick={() => operation && onOpen(operation)}><MethodBadge method={item.httpMethod} /><code>{item.pathTemplate}</code><span>{item.serviceName}</span><b>→</b></button><button type="button" className="icon-button remove-saved-button" aria-label={`Remove ${item.pathTemplate} from ${collection.name}`} onClick={() => onRemoveCollectionItem(collection.id, item)}><Icon name="close" /></button></div>;
+                return <div key={libraryItemKey(item)} className="saved-item"><button type="button" className="saved-item-main" onClick={() => operation && onOpen(operation)}><MethodBadge method={item.httpMethod} /><code>{libraryItemLabel(item)}</code><span>{item.serviceName}</span><b>→</b></button><button type="button" className="icon-button remove-saved-button" aria-label={`Remove ${libraryItemLabel(item)} from ${collection.name}`} onClick={() => onRemoveCollectionItem(collection.id, item)}><Icon name="close" /></button></div>;
               })}
             </div>
           )) : <EmptyState title={query ? 'No matching collections' : 'Start a collection'} text={query ? 'Try another name, path, method, or service.' : 'Group related APIs together for a repeatable workflow.'} action={!query ? <Button onClick={onCreate}>Create collection</Button> : undefined} />
@@ -164,7 +164,7 @@ export function Collections({
         {activeTab === 'favorites' && (
           favorites.length ? <div className="saved-items">{favorites.map((item) => {
             const operation = operationFor(item);
-            return <div key={`${item.httpMethod} ${item.serviceName} ${item.pathTemplate}`} className="saved-item"><button type="button" className="saved-item-main" disabled={!operation} onClick={() => operation && onOpen(operation)}><MethodBadge method={item.httpMethod} /><code>{item.pathTemplate}</code><span>{item.serviceName}</span><b>→</b></button><button type="button" className="icon-button remove-saved-button" aria-label={`Remove ${item.pathTemplate} from Favorites`} title="Remove from Favorites" onClick={() => onRemoveFavourite(item)}><Icon name="close" /></button></div>;
+            return <div key={libraryItemKey(item)} className="saved-item"><button type="button" className="saved-item-main" disabled={!operation} onClick={() => operation && onOpen(operation)}><MethodBadge method={item.httpMethod} /><code>{libraryItemLabel(item)}</code><span>{item.serviceName}</span><b>→</b></button><button type="button" className="icon-button remove-saved-button" aria-label={`Remove ${libraryItemLabel(item)} from Favorites`} title="Remove from Favorites" onClick={() => onRemoveFavourite(item)}><Icon name="close" /></button></div>;
           })}</div> : <EmptyState title={query ? 'No matching favorites' : 'No favorites yet'} text={query ? 'Try a different path, method, or service.' : 'Open an API and select Add to Favorites for quick access.'} action={!query ? <Button onClick={onBrowseCatalog}>Browse APIs</Button> : undefined} />
         )}
         {activeTab === 'recent' && (
@@ -187,11 +187,11 @@ export function Collections({
         )}
         {activeTab === 'hidden-apis' && (
           hiddenApis.length ? <div className="saved-items">{hiddenApis.map((item) => (
-            <div className="saved-item hidden-api-item" key={`${item.httpMethod} ${item.serviceName} ${item.contractVersion} ${item.pathTemplate}`}>
+            <div className="saved-item hidden-api-item" key={libraryItemKey(item)}>
               <MethodBadge method={item.httpMethod} />
-              <code>{item.pathTemplate}</code>
+              <code>{libraryItemLabel(item)}</code>
               <span>{item.serviceName}</span>
-              <button type="button" className="text-button" onClick={() => onUnhideApi(item)} aria-label={`Remove ${item.pathTemplate} from hidden APIs`}>Unhide</button>
+              <button type="button" className="text-button" onClick={() => onUnhideApi(item)} aria-label={`Remove ${libraryItemLabel(item)} from hidden APIs`}>Unhide</button>
             </div>
           ))}</div> : <EmptyState title={query ? 'No matching hidden APIs' : 'No hidden APIs'} text={query ? 'Try a different path, method, or service.' : 'Hide an API from its request builder to remove it from your catalog. You can restore it here at any time.'} />
         )}

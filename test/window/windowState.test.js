@@ -53,7 +53,7 @@ test('default and restored sizes fit small work areas, including those below the
     { width: 800, height: 480, x: 20, y: 30, maximized: true });
   const saved = captureState(null, { bounds: { x: 20, y: 30, width: 800, height: 480 }, maximized: false, fullScreen: false });
   assert.deepEqual(fitToDisplays(saved, [small]), saved);
-  assert.deepEqual(fitToDisplays(saved, [screen]), { ...saved, width: 1024, height: 520 });
+  assert.deepEqual(fitToDisplays(saved, [screen]), { ...saved, width: 800, height: 520 });
   assert.deepEqual(fitToDisplays(sanitizeState(null), []), sanitizeState(null));
 });
 

@@ -42,5 +42,7 @@ export const defaultPreferences: Preferences = {
     recentCollapsed: false,
   },
   graphqlGuards: { depth: 8, fields: 200, aliases: 20 },
+  maxOpenTabs: 20,
+  scanMode: 'automatic',
   settingsOrder: [...defaultSettingsOrder],
 };

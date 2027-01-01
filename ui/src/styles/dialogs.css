@@ -2,6 +2,11 @@
 .dialog-scrim, .request-scrim, .palette-scrim { position: fixed; z-index: 10; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgb(16 22 32 / 38%); backdrop-filter: blur(2px); }
 .dialog { width: min(460px, 100%); max-height: min(720px, calc(100vh - 48px)); overflow: auto; padding: 19px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--raised); box-shadow: var(--shadow-3); animation: dialog-in 150ms ease-out; }
 .wide-dialog { width: min(590px, 100%); }
+/* Corner grip that lets people resize a dialog (drag, or arrow keys when focused). The rail has no height, so it never moves the content. */
+.dialog-resize-rail { position: sticky; z-index: 3; bottom: -12px; display: flex; height: 0; justify-content: flex-end; margin-right: -12px; }
+.dialog-resizer { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: linear-gradient(135deg, transparent 0 52%, var(--border-strong) 52% 58%, transparent 58% 70%, var(--border-strong) 70% 76%, transparent 76%); cursor: nwse-resize; touch-action: none; opacity: 0.8; }
+.dialog-resizer:hover, .dialog-resizer:focus-visible { opacity: 1; background-color: var(--accent-soft); }
+.dialog-resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .token-type-dialog { width: min(720px, 100%); }
 .dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-bottom: 15px; }
 .dialog-header h2 { margin: 0; font-size: 16px; font-weight: 710; letter-spacing: -.3px; }
@@ -109,3 +114,15 @@
 .about-panel pre { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: var(--font-size-2xs); padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .about-version { display: flex; gap: 10px; align-items: baseline; }
 .consent-dialog .legal-draft { color: var(--muted); }
+
+/* Parts of a project (REST / GraphQL) that can be left out of one scan. */
+.project-select-group { display: grid; gap: 6px; }
+.project-stacks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 4px 38px; }
+.project-stack { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; }
+.project-stack:hover { border-color: var(--accent-ring); background: var(--accent-soft); }
+.project-stack span { display: grid; gap: 1px; min-width: 0; font-weight: 600; font-size: var(--font-size-sm); }
+.project-stack small { color: var(--muted); font-weight: 400; font-size: var(--font-size-2xs); overflow-wrap: anywhere; }
+@media (max-width: 640px) { .project-stacks { margin-left: 0; } }
+
+/* Help opened from a message ("Why?") must be above the dialog the message came from; both scrims share one level, so the one drawn later used to win. */
+.dialog-scrim:has(.help-panel) { z-index: 30; }

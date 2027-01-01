@@ -6,6 +6,7 @@ export interface DesktopBridge {
   listSnapshots: () => Promise<unknown>;
   selectSnapshot: (id: string) => Promise<unknown>;
   removeSnapshot: (id?: string) => Promise<unknown>;
+  renameSnapshot: (id: string, name: string) => Promise<unknown>;
   compareSnapshots: (input: Record<string, unknown>) => Promise<unknown>;
   mergeSnapshots: (input: Record<string, unknown>) => Promise<unknown>;
   saveSnapshotCustomFields: (input: Record<string, unknown>) => Promise<unknown>;

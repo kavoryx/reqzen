@@ -599,6 +599,16 @@ export function Settings({
                   />
                   <span><strong>Show header parameters</strong><small>Enable declared header inputs in the Request Builder. Request-body parameters remain hidden; edit the body directly instead.</small></span>
                 </label>
+                <label data-setting-id="contracts.max-open-tabs" className="settings-number">
+                  <span><strong>Open tabs limit</strong><small>How many requests can stay open as tabs (2 to 50). At the limit, the oldest tab without unsent edits is replaced.</small></span>
+                  <input
+                    type="number" min={2} max={50} step={1} value={preferences.maxOpenTabs}
+                    onChange={(event) => {
+                      const value = Math.floor(Number(event.target.value));
+                      if (Number.isFinite(value) && value >= 2 && value <= 50) onPreferences({ maxOpenTabs: value });
+                    }}
+                  />
+                </label>
               </section>
               <section className="settings-card">
                 <div className="card-title-row"><div><h2>GraphQL cost warnings</h2><p>The Request Builder warns, before sending, when a GraphQL query goes above these limits. The warning never blocks sending.</p></div></div>
@@ -845,6 +855,18 @@ export function Settings({
           {section === 'scan-rules' && (
             <section className="settings-card">
               <div className="card-title-row"><div><h2>Scan rules</h2><p>Choose a framework preset or edit annotation and route rules.</p></div></div>
+              <Field
+                settingId="scan-rules.mode"
+                label="Scan mode"
+                hint={preferences.scanMode === 'chosen'
+                  ? 'Only the rules chosen below are used, for every project.'
+                  : 'Each project is scanned with every rule that fits it: REST frameworks and GraphQL in one scan. Rules you add below are used in addition to the built-in rules.'}
+              >
+                <select value={preferences.scanMode} onChange={(event) => onPreferences({ scanMode: event.target.value === 'chosen' ? 'chosen' : 'automatic' })}>
+                  <option value="automatic">Automatic (recommended)</option>
+                  <option value="chosen">Only the rules I choose</option>
+                </select>
+              </Field>
               <div data-setting-id="scan-rules.in-use" className="scan-in-use" role="status" aria-label="Scan rules in use">
                 <h3>Rules in use</h3>
                 {inUseRows(scanRulesView).length === 0 && <p>Loading the saved rules...</p>}

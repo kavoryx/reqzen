@@ -59,8 +59,10 @@ async function main(argv, io = {}) {
     if (result.raw) return result.exit;
     redactor = createRedactor(result.secrets || []);
     const text = output.render(format, result.report, redactor);
-    if (flags.out && command !== 'scan') fs.writeFileSync(path.resolve(cwd, flags.out), `${text}\n`, { encoding: 'utf8', mode: 0o644 });
-    else stdout.write(`${text}\n`);
+    // Exactly one final newline: JUnit text already ends with one, human and JSON text do not.
+    const printed = text.endsWith('\n') ? text : `${text}\n`;
+    if (flags.out && command !== 'scan') fs.writeFileSync(path.resolve(cwd, flags.out), printed, { encoding: 'utf8', mode: 0o644 });
+    else stdout.write(printed);
     return result.exit;
   } catch (error) {
     if (error instanceof UsageError || error instanceof ConfigError) return fail(error.message, EXIT.CONFIG);

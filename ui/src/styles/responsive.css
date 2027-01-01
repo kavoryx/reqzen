@@ -167,6 +167,7 @@
   .welcome-subtitle { font-size: var(--font-size-base); }
   .trust-row { gap: 9px 14px; }
   .dialog-scrim, .palette-scrim { align-items: flex-end; padding: 10px; }
+  .dialog-resize-rail { display: none; }
   .dialog, .command-palette, .wide-dialog {
     width: 100%;
     max-height: calc(100dvh - 20px);

@@ -1,32 +1,73 @@
-/* GraphQL request builder (step S27). */
-.gql-builder { display: grid; gap: var(--space-3); margin: var(--space-3) 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+/* GraphQL request builder (step S27).
+   The layout follows the width of the builder itself, not the window: the builder shares the screen with the Response
+   panel, so the window can be wide while the builder is narrow. One column when narrow; Arguments and Fields side by side
+   with the Document underneath when medium; three columns when there is real room. Nothing is allowed to spill over a
+   neighbour: every column can shrink (min-width: 0) and long names are cut with an ellipsis instead of overflowing. */
+.gql-builder { container: gql / inline-size; display: grid; gap: var(--space-4); min-width: 0; margin: var(--space-3) 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface-subtle); }
 .gql-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.gql-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
-@media (min-width: 1100px) { .gql-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); } }
-.gql-col { display: grid; align-content: start; gap: var(--space-2); min-width: 0; }
-.gql-col h4 { margin: 0; color: var(--muted); font-size: var(--font-size-sm); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-.gql-arguments { display: grid; gap: var(--space-2); }
-.gql-arg { display: grid; gap: 4px; }
-.gql-arg-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
-.gql-arg-label code, .gql-node-type { color: var(--muted); font-size: var(--font-size-2xs); }
-.gql-default, .gql-hint { color: var(--muted); font-size: var(--font-size-2xs); }
-.gql-field { display: grid; gap: 2px; margin: 4px 0 4px 10px; }
-.gql-input { border-left: 2px solid var(--border); padding-left: 8px; }
+.gql-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.gql-col-arguments { order: 1; }
+.gql-col-fields { order: 2; }
+.gql-col-document { order: 3; }
+@container gql (min-width: 720px) {
+  .gql-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .gql-col-document { grid-column: 1 / -1; }
+}
+@container gql (min-width: 1180px) {
+  .gql-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); }
+  .gql-col-document { grid-column: auto; order: 2; }
+  .gql-col-fields { order: 3; }
+}
+.gql-col { display: grid; align-content: start; gap: var(--space-3); min-width: 0; padding: var(--space-3) var(--space-4) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.gql-col h4 { margin: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); color: var(--text); font-size: var(--text-footnote); font-weight: 650; letter-spacing: 0.01em; }
+.gql-col h4 ~ h4 { margin-top: var(--space-2); }
+.gql-arguments { display: grid; gap: var(--space-4); }
+.gql-arg { display: grid; gap: 6px; min-width: 0; }
+.gql-arg input:not([type="checkbox"]):not([type="radio"]), .gql-arg select, .gql-arg textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.gql-arg-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.gql-arg-label strong { font-size: var(--text-body); font-weight: 600; }
+.gql-arg-label code, .gql-node-type { padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-subtle); color: var(--muted); font-size: var(--font-size-2xs); line-height: 1.5; }
+.gql-default, .gql-hint { color: var(--muted); font-size: var(--font-size-2xs); overflow-wrap: anywhere; }
+.gql-field { display: grid; gap: 4px; margin: 6px 0 6px 12px; min-width: 0; }
+.gql-input { min-width: 0; border-left: 2px solid var(--border); padding-left: 10px; }
 .gql-input summary { cursor: pointer; }
-.gql-list { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; }
+.gql-list { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .gql-list-row { display: flex; align-items: flex-start; gap: 6px; }
 .gql-list-row > :first-child { flex: 1; min-width: 0; }
 .gql-error { color: var(--danger); font-size: var(--font-size-2xs); }
-.gql-warning { margin: 0; color: var(--warn); font-size: var(--font-size-sm); }
+.gql-warning { margin: 0; color: var(--warn); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 .gql-note { margin: 0; color: var(--muted); font-size: var(--font-size-sm); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .gql-empty { margin: 0; color: var(--muted); font-size: var(--font-size-sm); }
-.gql-preview { margin: 0; max-height: 280px; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
-.gql-document textarea, .gql-variables textarea { width: 100%; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.gql-document-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: 6px; }
-.gql-selection { display: grid; gap: var(--space-2); }
-.gql-tree, .gql-tree ul { margin: 0; padding: 0; list-style: none; }
-.gql-node { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 26px; cursor: pointer; }
-.gql-node-name { font-weight: 500; }
+.gql-preview { margin: 0; max-height: 320px; overflow: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; white-space: pre; }
+.gql-document, .gql-variables { display: grid; gap: var(--space-2); min-width: 0; }
+.gql-document textarea, .gql-variables textarea { width: 100%; min-width: 0; box-sizing: border-box; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
+.gql-document textarea { min-height: 220px; }
+.gql-variables textarea { min-height: 96px; }
+.gql-document-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.gql-selection { display: grid; gap: var(--space-3); min-width: 0; }
+.gql-tree-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.gql-tree-tools input[type="search"] { flex: 1 1 160px; min-width: 0; box-sizing: border-box; }
+.gql-tree-fold { display: inline-flex; gap: 2px; }
+.gql-tree-fold .text-button:disabled { color: var(--muted); cursor: default; background: transparent; opacity: 0.6; }
+.gql-node-row { display: flex; align-items: flex-start; gap: 2px; min-width: 0; }
+.gql-node-row > .gql-node { flex: 1 1 auto; min-width: 0; padding-left: 0; }
+.gql-twisty, .gql-twisty-gap { display: inline-grid; flex: none; width: 24px; height: 30px; place-items: center; }
+.gql-twisty { padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.gql-twisty:hover { background: var(--accent-soft); color: var(--accent); }
+.gql-fold { display: grid; gap: var(--space-2); min-width: 0; }
+.gql-fold > summary { display: flex; align-items: center; gap: 8px; padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); color: var(--text); cursor: pointer; font-size: var(--text-footnote); font-weight: 650; letter-spacing: 0.01em; list-style: none; }
+.gql-fold > summary::-webkit-details-marker { display: none; }
+.gql-fold > summary::before { content: ""; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform var(--motion-fast, 120ms) ease; }
+.gql-fold[open] > summary::before { transform: rotate(45deg); }
+.gql-tree { max-height: 420px; overflow: auto; padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+.gql-tree, .gql-tree ul { margin: 0; padding-left: 0; list-style: none; }
+.gql-tree { padding: var(--space-1); }
+.gql-node { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 30px; padding-block: 3px; padding-right: 8px; border-radius: 6px; cursor: pointer; }
+.gql-node:hover { background: var(--accent-soft); }
+.gql-node input[type="checkbox"] { flex: none; margin: 0 0 0 4px; }
+.gql-node-name { flex: 1 1 8ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.gql-node-type { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gql-node .permission-chip, .gql-node .gql-hint { flex: none; }
 .gql-cost { margin: 0; color: var(--muted); font-size: var(--font-size-2xs); }
 .gql-problems { margin: 0; padding: 8px 12px 8px 28px; border: 1px solid var(--danger); border-radius: var(--radius-control); color: var(--danger); font-size: var(--font-size-sm); }
 

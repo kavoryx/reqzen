@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isOperation, parseSnapshot, fieldLabel, apiFieldsFor, fieldId, moveApiField, apiFieldValue, operationParameters, requestBuilderParameters, libraryItem, sameLibraryItem, versionFor, routeUrl } from './snapshot.ts';
+import { isOperation, parseSnapshot, fieldLabel, apiFieldsFor, fieldId, moveApiField, apiFieldValue, operationParameters, requestBuilderParameters, libraryItem, sameLibraryItem, libraryItemLabel, libraryItemKey, matchesRecent, versionFor, routeUrl } from './snapshot.ts';
 import type { Operation, Snapshot, ApiFieldDefinition } from '../types/api.ts';
 
 const op = (extra: Record<string, unknown> = {}) => ({ operationId: 'o1', httpMethod: 'GET', pathTemplate: '/shop/v1/items/{id}', serviceName: 'shop', ...extra }) as unknown as Operation;
@@ -67,7 +67,8 @@ test('library items copy the identifying fields and compare by method, path, ser
   const item = libraryItem(op({ contractVersion: 'v1', summary: 'List' }));
   assert.equal(item.summary, 'List');
   assert.equal(sameLibraryItem(item, { ...item, summary: 'other' }), true);
-  assert.equal(sameLibraryItem(item, { ...item, httpMethod: 'POST' }), false);
+  assert.match(item.apiId || '', /^api_/);
+  assert.equal(sameLibraryItem(item, { ...item, httpMethod: 'POST', apiId: undefined }), false);
 });
 
 test('versionFor prefers the explicit version, then the path, then a dash', () => {
@@ -94,4 +95,32 @@ test('parseSnapshot keeps the GraphQL schema stored with a service and ignores a
   assert.equal(parseSnapshot(text('nope')).services[0].graphqlSchema, undefined);
   assert.equal(parseSnapshot(text({ types: [] })).services[0].graphqlSchema, undefined);
   assert.equal(parseSnapshot(text(undefined)).services[0].graphqlSchema, undefined);
+});
+
+const gql = (field: string, type = 'query') => op({ operationId: `svc.${type}.${field}`, httpMethod: 'POST', pathTemplate: '/graphql', protocol: 'graphql', operationType: type, graphql: { field, returnType: 'X', arguments: [], permissions: [], dynamicPermission: false } });
+
+test('two GraphQL fields on one address are different saved APIs', () => {
+  const orders = libraryItem(gql('orders'));
+  const customers = libraryItem(gql('customers'));
+  assert.equal(orders.protocol, 'graphql');
+  assert.equal(orders.graphqlField, 'orders');
+  assert.equal(sameLibraryItem(orders, customers), false);
+  assert.equal(sameLibraryItem(orders, libraryItem(gql('orders'))), true);
+  assert.equal(sameLibraryItem(orders, libraryItem(gql('orders', 'mutation'))), false);
+  assert.notEqual(libraryItemKey(orders), libraryItemKey(customers));
+});
+
+test('a saved API is named by its GraphQL type and field, or by its address for REST', () => {
+  assert.equal(libraryItemLabel(libraryItem(gql('orders'))), 'query orders');
+  assert.equal(libraryItemLabel(libraryItem(gql('addOrder', 'mutation'))), 'mutation addOrder');
+  assert.equal(libraryItemLabel(libraryItem(op())), '/shop/v1/items/{id}');
+  assert.equal(libraryItemLabel({ path: '/graphql' }), '/graphql');
+});
+
+test('a recent entry matches the catalog API with the same api id, and no other', () => {
+  const recent = (field: string) => ({ operation: { method: 'POST', path: '/graphql', serviceName: 'shop', contractVersion: '', protocol: 'graphql', operationType: 'query', graphqlField: field } });
+  assert.equal(matchesRecent(gql('orders'), recent('orders')), true);
+  assert.equal(matchesRecent(gql('customers'), recent('orders')), false);
+  assert.equal(matchesRecent(op(), { operation: { method: 'GET', path: '/shop/v1/items/{itemId}', serviceName: 'shop', contractVersion: '' } }), true);
+  assert.equal(matchesRecent(op(), { apiId: libraryItem(op()).apiId, operation: { method: 'GET', path: '/other', serviceName: 'x' } }), true);
 });

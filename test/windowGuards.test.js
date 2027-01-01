@@ -81,6 +81,33 @@ test('all permissions are denied', () => {
   assert.equal(check({}, 'notifications'), false);
 });
 
+test('copying to the clipboard is allowed from the app page only; reading it and everything else stay denied', () => {
+  let request; let check;
+  const appPage = require('url').pathToFileURL('/app/app/renderer/index.html').href;
+  links.denyPermissions({ setPermissionRequestHandler: (f) => { request = f; }, setPermissionCheckHandler: (f) => { check = f; } }, { appPageUrl: appPage });
+  const asked = (permission, requestingUrl) => { let granted; request({}, permission, (v) => { granted = v; }, { requestingUrl }); return granted; };
+  assert.equal(asked('clipboard-sanitized-write', `${appPage}#/settings`), true, 'the app page may copy');
+  assert.equal(check({}, 'clipboard-sanitized-write', 'file:///', { requestingUrl: appPage }), true);
+  assert.equal(asked('clipboard-sanitized-write', 'https://example.com/'), false, 'a web page may not');
+  assert.equal(asked('clipboard-sanitized-write', 'file:///tmp/other.html'), false, 'another local page may not');
+  assert.equal(asked('clipboard-read', appPage), false, 'reading the clipboard stays denied');
+  for (const permission of ['media', 'geolocation', 'notifications', 'midi', 'openExternal', 'fullscreen']) {
+    assert.equal(asked(permission, appPage), false, permission);
+    assert.equal(check({}, permission, 'file:///', { requestingUrl: appPage }), false, permission);
+  }
+  // Falls back to the address of the page when the request carries no details.
+  let viaContents; request({ getURL: () => appPage }, 'clipboard-sanitized-write', (v) => { viaContents = v; });
+  assert.equal(viaContents, true);
+});
+
+test('installGuards hands the app page to the permission rules, so copying works in the real window', () => {
+  let handlers = {};
+  const session = { defaultSession: { setPermissionRequestHandler: (f) => { handlers.request = f; }, setPermissionCheckHandler: (f) => { handlers.check = f; } } };
+  const { appPageUrl } = links.installGuards({ app: { on() {} }, session, shell: {}, dialog: {}, BrowserWindow: { fromWebContents: () => null }, root: '/app' });
+  let granted; handlers.request({}, 'clipboard-sanitized-write', (v) => { granted = v; }, { requestingUrl: appPageUrl });
+  assert.equal(granted, true);
+});
+
 test('installGuards covers every web contents created later and denies permissions', () => {
   const listeners = {}; let denied = false;
   const session = { defaultSession: { setPermissionRequestHandler() { denied = true; }, setPermissionCheckHandler() {} } };

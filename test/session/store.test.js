@@ -33,11 +33,14 @@ test('secrets are left out of drafts: sensitive values, secret header lines and 
   assert.equal(back.headers, 'Accept: application/json\nX-Trace: 1');
 });
 
-test('limits: twelve tabs, no repeated ids, one oversized draft is dropped but the tab stays', (t) => {
+test('limits: the file holds up to fifty tabs, no repeated ids, one oversized draft is dropped but the tab stays', (t) => {
   const f = file(t);
-  const many = Array.from({ length: 20 }, (_, i) => tab(`t${i}`));
+  const many = Array.from({ length: 70 }, (_, i) => tab(`t${i}`));
   many.push(tab('t0'));
+  assert.equal(store.MAX_TABS, 50);
   assert.equal(store.sanitize({ tabs: many }).tabs.length, store.MAX_TABS);
+  // The default of 20 open tabs fits with room to spare.
+  assert.equal(store.sanitize({ tabs: many.slice(0, 20) }).tabs.length, 20);
   const big = tab('big');
   big.draft.document = 'x'.repeat(20000);
   big.draft.body = { text: 'y'.repeat(store.MAX_DRAFT_BYTES) };

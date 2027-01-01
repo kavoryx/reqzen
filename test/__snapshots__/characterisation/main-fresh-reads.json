@@ -126,6 +126,7 @@
           "depth": 8,
           "fields": 200
         },
+        "maxOpenTabs": 20,
         "mode": "system",
         "notifyWhenDone": true,
         "palette": "blue",
@@ -136,6 +137,7 @@
           "retentionDays": 30
         },
         "restoreLastSession": true,
+        "scanMode": "automatic",
         "settingsOrder": [
           "appearance",
           "shortcuts",

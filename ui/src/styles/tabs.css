@@ -1,13 +1,49 @@
 /* Open request tabs (step S70). Colours come from tokens only. */
-.tab-bar { display: flex; gap: 2px; align-items: flex-end; overflow-x: auto; padding: 6px 12px 0; border-bottom: 1px solid var(--border, currentColor); scrollbar-width: thin; }
-.tab-item { display: flex; align-items: center; min-width: 0; max-width: 200px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: transparent; }
+/* The strip: scroll arrows, the scrolling tabs, and the "All tabs" button. */
+.tab-strip { position: relative; display: flex; align-items: flex-end; gap: 2px; padding: 6px 12px 0; border-bottom: 1px solid var(--border, currentColor); }
+.tab-bar { flex: 1 1 auto; min-width: 0; display: flex; gap: 2px; align-items: flex-end; overflow-x: auto; scrollbar-width: none; }
+.tab-bar::-webkit-scrollbar { display: none; }
+.tab-item { position: relative; display: flex; align-items: center; flex: 0 0 auto; min-width: 120px; max-width: 220px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: transparent; transition: background 120ms ease, box-shadow 120ms ease; }
+.tab-item:hover { background: var(--surface-subtle, rgba(127,127,127,0.1)); }
 .tab-item.active { background: var(--surface, transparent); border-color: var(--border, currentColor); }
-.tab-label { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 4px 6px 10px; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.tab-item.dragging { z-index: 2; background: var(--raised, var(--surface, transparent)); border-color: var(--accent, currentColor); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); opacity: 0.95; }
+body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; user-select: none; }
+.tab-label { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; padding: 6px 4px 6px 10px; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; cursor: grab; touch-action: pan-y; text-align: start; }
 .tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--accent, currentColor); flex: none; }
-.tab-close { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 4px; background: none; border: 0; border-radius: 6px; color: inherit; cursor: pointer; opacity: 0.7; }
+.tab-close { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; margin-right: 4px; background: none; border: 0; border-radius: 6px; color: inherit; cursor: pointer; opacity: 0.7; }
 .tab-close:hover, .tab-close:focus-visible { opacity: 1; background: var(--accent-soft, rgba(127,127,127,0.18)); }
-.restore-banner { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: 8px 16px 0; padding: 8px 12px; border: 1px solid var(--border, currentColor); border-radius: 8px; font-size: 13px; }
+.tab-scroll { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 28px; margin-bottom: 2px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+.tab-scroll:hover:not(:disabled) { background: var(--surface-subtle, rgba(127,127,127,0.14)); }
+.tab-scroll:disabled { opacity: 0.35; cursor: default; }
+.tab-all { position: relative; flex: none; margin-left: 4px; margin-bottom: 2px; }
+.tab-all-button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--border, currentColor); border-radius: 14px; background: var(--surface, transparent); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.tab-all-button:hover, .tab-all-button[aria-expanded="true"] { background: var(--surface-subtle, rgba(127,127,127,0.14)); }
+.tab-all-count { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent, currentColor); color: var(--on-accent, #fff); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+.tab-all-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; width: min(380px, calc(100vw - 32px)); padding: 8px; border: 1px solid var(--border, currentColor); border-radius: 10px; background: var(--raised, var(--surface, canvas)); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: flex; flex-direction: column; gap: 6px; }
+.tab-all-summary { margin: 0; padding: 2px 4px; font-size: 12px; opacity: 0.75; }
+.tab-all-search { width: 100%; padding: 6px 8px; border: 1px solid var(--border, currentColor); border-radius: 6px; background: var(--surface, transparent); color: inherit; font: inherit; font-size: 13px; }
+.tab-all-list { list-style: none; margin: 0; padding: 0; max-height: min(340px, 50vh); overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.tab-all-item { display: flex; align-items: center; border-radius: 6px; }
+.tab-all-item.active { background: var(--accent-soft, rgba(127,127,127,0.16)); }
+.tab-all-item:hover { background: var(--surface-subtle, rgba(127,127,127,0.12)); }
+.tab-all-row { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; padding: 7px 8px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.tab-all-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-all-item.active .tab-all-name { font-weight: 600; }
+.tab-all-empty { padding: 10px 8px; font-size: 13px; opacity: 0.7; }
+.tab-all-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border, currentColor); }
+.tab-all-actions button { padding: 5px 10px; border: 1px solid var(--border, currentColor); border-radius: 6px; background: var(--surface, transparent); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.tab-all-actions button:hover:not(:disabled) { background: var(--surface-subtle, rgba(127,127,127,0.14)); }
+.tab-all-actions button:disabled { opacity: 0.45; cursor: default; }
+.tab-all-actions .danger { margin-left: auto; border-color: var(--danger, currentColor); color: var(--danger, inherit); }
+@media (prefers-reduced-motion: reduce) { .tab-item { transition: none; } }
+@media (max-width: 720px) { .tab-strip { padding-inline: 6px; } .tab-item { min-width: 100px; } .tab-all-button span { display: none; } }
+.restore-banner { position: relative; z-index: 6; flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin: 8px 16px 0; padding: 8px 12px; border: 1px solid var(--border, currentColor); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; -webkit-app-region: no-drag; }
+/* The notice sits below the top bar, never in the title-bar strip where the window buttons are (the macOS traffic lights on the left, the Windows buttons on the right). */
+.restore-banner > span:first-child { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.restore-banner .button-row { display: inline-flex; gap: 8px; flex: 0 0 auto; }
+.toast .toast-action { display: inline-flex; width: auto; height: auto; min-height: 28px; flex: 0 0 auto; align-items: center; padding: 3px 12px; border: 1px solid currentColor; border-radius: 6px; background: none; color: inherit; font-size: 13px; white-space: nowrap; }
+.toast .toast-action:hover { background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
 .toast-action { margin-left: 8px; padding: 2px 10px; border: 1px solid currentColor; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .diff-list { margin: 8px 0; font-size: 13px; }
 .diff-list ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 220px; overflow: auto; }

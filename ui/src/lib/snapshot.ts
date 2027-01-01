@@ -1,4 +1,5 @@
 // Pure helpers moved out of App.tsx (step S04). Code is unchanged; only `export` and imports were added.
+import { apiIdOf } from './apiId.ts';
 import { defaultApiFields } from '../constants/apiFields.ts';
 import type { ApiFieldDefinition, ApiParameter, CustomFieldDefinition, GraphqlSchema, Operation, Snapshot } from '../types/api.ts';
 import type { Environment, LibraryItem } from '../types/workspace.ts';
@@ -129,7 +130,7 @@ export function requestBuilderParameters(operation: Operation, showHeaderParamet
 }
 
 export function libraryItem(operation: Operation): LibraryItem {
-  return {
+  const item: LibraryItem = {
     operationId: operation.operationId,
     serviceName: operation.serviceName,
     contractVersion: operation.contractVersion || '',
@@ -139,13 +140,35 @@ export function libraryItem(operation: Operation): LibraryItem {
     contextPath: '',
     defaultBody: '',
   };
+  // Every GraphQL operation of a service is POST on the same address, so its type and field are what identify it.
+  if (operation.protocol === 'graphql' && operation.graphql?.field) {
+    return { ...item, protocol: 'graphql', operationType: operation.operationType || 'query', graphqlField: operation.graphql.field, apiId: apiIdOf(operation) };
+  }
+  return { ...item, apiId: apiIdOf(operation) };
 }
 
 export function sameLibraryItem(left: LibraryItem, right: LibraryItem): boolean {
-  return left.httpMethod === right.httpMethod
-    && left.pathTemplate === right.pathTemplate
-    && left.serviceName === right.serviceName
-    && left.contractVersion === right.contractVersion;
+  // The shared API id names an API (see lib/apiId.ts); older items without one fall back to the route and GraphQL field.
+  const leftId = left.apiId || apiIdOf(left);
+  const rightId = right.apiId || apiIdOf(right);
+  return leftId === rightId;
+}
+
+/** Whether a catalog operation is the API a recent entry recorded. */
+export function matchesRecent(operation: Operation, recent: { apiId?: string; operation: { method: string; path: string; serviceName?: string; contractVersion?: string; protocol?: string; operationType?: string; graphqlField?: string } }): boolean {
+  const recorded = recent.apiId || apiIdOf(recent.operation);
+  return apiIdOf(operation) === recorded;
+}
+
+/** The name shown for a saved API: "query items" for GraphQL, the address for everything else. */
+export function libraryItemLabel(item: { protocol?: string; operationType?: string; graphqlField?: string; pathTemplate?: string; path?: string }): string {
+  if (item.protocol === 'graphql' && item.graphqlField) return `${item.operationType || 'query'} ${item.graphqlField}`;
+  return item.pathTemplate ?? item.path ?? '';
+}
+
+/** A list key that is unique per saved API: its shared API id. */
+export function libraryItemKey(item: LibraryItem): string {
+  return item.apiId || apiIdOf(item);
 }
 
 export function versionFor(operation: Operation): string {

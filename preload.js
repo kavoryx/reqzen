@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('desktop', {
   listSnapshots: () => ipcRenderer.invoke('snapshot:list'),
   selectSnapshot: (id) => ipcRenderer.invoke('snapshot:select', { id }),
   removeSnapshot: (id) => ipcRenderer.invoke('snapshot:remove', { id }),
+  renameSnapshot: (id, name) => ipcRenderer.invoke('snapshot:rename', { id, name }),
   compareSnapshots: (input) => ipcRenderer.invoke('snapshot:compare', input),
   mergeSnapshots: (input) => ipcRenderer.invoke('snapshot:merge', input),
   saveSnapshotCustomFields: (input) => ipcRenderer.invoke('snapshot:saveCustomFields', input),

@@ -228,3 +228,45 @@ test('rejects malformed saved history instead of discarding it', () => {
   assert.equal(fs.readFileSync(file, 'utf8'), '{invalid');
   fs.rmSync(directory, { recursive: true });
 });
+
+// Every GraphQL operation of a service is "POST /graphql", so Recent APIs must tell them apart by type and field.
+function graphqlSample(id, field, type = 'query', body = `{"query":"{ ${field} }"}`) {
+  return {
+    ...sample(id),
+    operation: {
+      operationId: `svc.${type}.${field}`, serviceId: 'svc', serviceName: 'Orders', contractVersion: '',
+      method: 'POST', path: '/graphql', summary: field, protocol: 'graphql', operationType: type, graphqlField: field,
+    },
+    request: { method: 'POST', url: 'https://example.test/graphql', headers: {}, body },
+    response: { status: 200, headers: {}, body: `{"data":{"${field}":1}}`, durationMs: 5, problems: [] },
+  };
+}
+
+test('recent APIs keep one row per GraphQL field, newest first, each pointing at its own latest run', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-recent-gql-'));
+  const store = requestHistory.createStore(path.join(directory, 'history.json'));
+  store.add(graphqlSample('run:a1', 'orders'), String);
+  store.add(graphqlSample('run:b1', 'customers'), String);
+  store.add(graphqlSample('run:a2', 'orders'), String);
+  store.add(graphqlSample('run:c1', 'addOrder', 'mutation'), String);
+  const recent = store.listRecent();
+  assert.deepEqual(recent.map((row) => row.operation.graphqlField), ['addOrder', 'orders', 'customers']);
+  assert.equal(new Set(recent.map((row) => row.key)).size, 3);
+  assert.equal(store.get(recent[1].historyId).response.body, '{"data":{"orders":1}}');
+  assert.equal(store.get(recent[2].historyId).response.body, '{"data":{"customers":1}}');
+  // Removing one GraphQL API from Recent leaves the others.
+  assert.equal(store.listRecent({ hiddenKeys: new Set([recent[1].key]) }).length, 2);
+  fs.rmSync(directory, { recursive: true });
+});
+
+test('the recent key is the workspace plus the api id, and the app and the store compute the same key', () => {
+  const identity = require('../lib/operationIdentity');
+  const { apiIdOf } = require('../lib/apiId');
+  const rest = sample();
+  assert.equal(identity.recentKeyOf(rest.workspaceId, rest.operation), JSON.stringify(['workspace:1', apiIdOf(rest.operation)]));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'reqzen-recent-key-'));
+  const store = requestHistory.createStore(path.join(directory, 'history.json'));
+  const entry = store.add(graphqlSample('run:k1', 'orders'), String);
+  assert.equal(store.listRecent()[0].key, identity.recentKeyOf(entry.workspaceId, entry.operation));
+  fs.rmSync(directory, { recursive: true });
+});

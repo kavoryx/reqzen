@@ -28,6 +28,12 @@ export interface LibraryItem {
   summary: string;
   contextPath: string;
   defaultBody: string;
+  // A GraphQL API is told apart by its type and field: every GraphQL operation of a service shares one address.
+  protocol?: 'graphql';
+  operationType?: 'query' | 'mutation' | 'subscription';
+  graphqlField?: string;
+  // The shared API id (lib/apiId.js): one value per API, used by Recent, Favorites and collections.
+  apiId?: string;
 }
 
 export interface Library {
@@ -82,6 +88,8 @@ export interface Project {
   languages?: string[];
   frameworks?: string[];
   operations?: number;
+  /** What the project is made of: REST endpoints and/or GraphQL, each with its operation count. */
+  stacks?: Array<{ id: 'rest' | 'graphql'; label: string; operations: number }>;
 }
 
 export type MergeRow = {

@@ -73,11 +73,11 @@ test('mixed project: the REST controller and the GraphQL operations are both in 
 });
 
 test('REST rows are byte-identical with and without the GraphQL rule set', () => {
-  const withGql = catalog(build()).operations.filter((o) => o.protocol !== 'graphql');
-  const without = catalog(build({ graphqlRules: undefined })).operations;
+  const withGql = catalog(build({ scanMode: 'chosen' })).operations.filter((o) => o.protocol !== 'graphql');
+  const without = catalog(build({ graphqlRules: undefined, scanMode: 'chosen' })).operations;
   const strip = (ops) => ops.map((o) => JSON.stringify({ ...o, exportedAt: undefined }));
   assert.deepEqual(strip(withGql), strip(without));
-  assert.equal(build({ graphqlRules: undefined }).report.sources[0].graphql, undefined);
+  assert.equal(build({ graphqlRules: undefined, scanMode: 'chosen' }).report.sources[0].graphql, undefined);
 });
 
 test('a REST-only project gets no GraphQL entry in its report', () => {
@@ -105,7 +105,7 @@ test('catalog operations pass snapshot validation and keep parameters with in "v
 
 test('sdl-only rules: schema without resolvers gives operations with no permissions', () => {
   const sdlRules = scanRules.validate(scanRules.GRAPHQL_PRESETS['graphql-sdl']).value;
-  const built = buildFromFolders([{ folder: sample, service: 'shop-service', label: 'x' }], { graphqlRules: sdlRules });
+  const built = buildFromFolders([{ folder: sample, service: 'shop-service', label: 'x' }], { graphqlRules: sdlRules, scanMode: 'chosen' });
   const ops = gql(built);
   assert.equal(ops.length, 9);
   assert.ok(ops.every((o) => o.graphql.permissions.length === 0));

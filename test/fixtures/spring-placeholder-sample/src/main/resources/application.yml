@@ -1,0 +1,4 @@
+version: v1
+spring:
+  application:
+    name: alerts-service

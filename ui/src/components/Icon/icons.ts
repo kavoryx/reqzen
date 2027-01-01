@@ -26,6 +26,7 @@ export const ICONS = {
   plus: { stroke: 'M8 3v10 M3 8h10' },
   minus: { stroke: 'M3 8h10' },
   close: { stroke: 'M4 4l8 8 M12 4l-8 8' },
+  edit: { stroke: 'M10.5 3.2l2.3 2.3-7 7-3 .7.7-3Z M9.2 4.5l2.3 2.3' },
   check: { stroke: 'M3 8.5 6.5 12 13 4.5' },
   merge: { stroke: 'M4 2.5v3a3 3 0 0 0 3 3h2a3 3 0 0 1 3 3v2 M12 2.5v3a3 3 0 0 1-3 3' },
   return: { stroke: 'M13 3v5a2 2 0 0 1-2 2H3 M5.5 7.5 3 10l2.5 2.5' },
