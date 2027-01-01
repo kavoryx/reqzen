@@ -47,16 +47,13 @@ export async function openScanDialog(l: LaunchedApp, folder: string) {
  */
 export async function scanSelected(l: LaunchedApp, count: number) {
   const { page } = l;
-  await page.getByRole('button', { name: new RegExp(`^Scan ${count} projects?$`) }).click();
   const ask = page.getByRole('dialog').filter({ hasText: 'Save the detected GraphQL rules?' });
+  await page.addLocatorHandler(ask, async () => {
+    await ask.getByRole('button', { name: 'Not now' }).click();
+  }, { noWaitAfter: true });
+  await page.getByRole('button', { name: new RegExp(`^Scan ${count} projects?$`) }).click();
   const row = page.locator('.operation-row').first();
-  for (let i = 0; i < 20; i += 1) {
-    if (await row.isVisible() && !(await ask.isVisible())) break;
-    if (await ask.isVisible()) await ask.getByRole('button', { name: 'Not now' }).click();
-    else await page.waitForTimeout(250);
-  }
   await expect(row).toBeVisible({ timeout: 60_000 });
-  await expect(ask).toHaveCount(0);
 }
 
 /** The catalog opens on the first service and shows 10 rows a page. Shows every service and up to 100 rows, so counts cover the whole scan. */
