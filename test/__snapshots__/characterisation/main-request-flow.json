@@ -3,6 +3,7 @@
     "value": {
       "entries": [
         {
+          "apiId": "api_0ce64i39s2a",
           "createdAt": "<time>",
           "environmentName": "Local",
           "id": "run:<uuid>",
@@ -33,6 +34,7 @@
           "workspaceId": ""
         },
         {
+          "apiId": "api_0ce64i39s2a",
           "createdAt": "<time>",
           "environmentName": "Local",
           "id": "run:<uuid>",
@@ -63,6 +65,7 @@
           "workspaceId": ""
         },
         {
+          "apiId": "api_0ce64i39s2a",
           "createdAt": "<time>",
           "environmentName": "Local",
           "id": "run:<uuid>",
@@ -93,6 +96,7 @@
           "workspaceId": ""
         },
         {
+          "apiId": "api_0ce64i39s2a",
           "createdAt": "<time>",
           "environmentName": "Local",
           "id": "run:<uuid>",
@@ -182,6 +186,7 @@
   "pin": {
     "value": {
       "entry": {
+        "apiId": "api_0ce64i39s2a",
         "createdAt": "<time>",
         "environmentName": "Local",
         "id": "run:<uuid>",
@@ -232,11 +237,12 @@
     "value": {
       "entries": [
         {
+          "apiId": "api_0ce64i39s2a",
           "available": false,
           "createdAt": "<time>",
           "environmentName": "Local",
           "historyId": "run:<uuid>",
-          "key": "[\"\",\"\",\"shop-service\",\"GET\",\"/items\",\"\"]",
+          "key": "[\"\",\"api_0ce64i39s2a\"]",
           "operation": {
             "contractVersion": "",
             "method": "GET",

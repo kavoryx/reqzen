@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: library-service
+dgs:
+  graphql:
+    path: /library/graphql

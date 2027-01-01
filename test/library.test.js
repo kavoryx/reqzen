@@ -65,8 +65,10 @@ test('a missing file loads as an empty library, and a saved library round-trips'
 
 test('hidden APIs are sanitized, deduplicated, and reconciled with available APIs', () => {
   const store = lib.sanitizeStore({ hiddenApis: [items, items, { httpMethod: 'GET' }] });
-  assert.deepEqual(store.hiddenApis, [items]);
-  assert.deepEqual(lib.reconcileStore(store, [items]).hiddenApis, [items]);
+  // A saved API also carries its shared api id (lib/apiId.js), worked out from what it is.
+  const saved = { ...items, apiId: require('../lib/apiId').apiIdOf(items) };
+  assert.deepEqual(store.hiddenApis, [saved]);
+  assert.deepEqual(lib.reconcileStore(store, [items]).hiddenApis, [saved]);
   assert.deepEqual(lib.reconcileStore(store, [create]).hiddenApis, []);
 });
 

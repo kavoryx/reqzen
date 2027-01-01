@@ -1,0 +1,87 @@
+{
+  "id": "spring-java",
+  "kind": "rest",
+  "serviceName": "inventory-service",
+  "language": "Java",
+  "framework": "Spring Boot",
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/inventory/v1/items",
+      "query": {
+        "category": "tools",
+        "page": "0",
+        "size": "20"
+      },
+      "scanParams": [
+        "query:category",
+        "query:page",
+        "query:size"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/inventory/v1/items/{itemId}",
+      "pathParams": {
+        "itemId": "item-42"
+      },
+      "headers": {
+        "X-Request-Id": "req-1"
+      },
+      "scanParams": [
+        "path:itemId",
+        "header:X-Request-Id"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/inventory/v1/items",
+      "body": {
+        "name": "Widget",
+        "quantity": 3
+      },
+      "scanParams": [],
+      "scanBody": true,
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/inventory/v1/items/{itemId}",
+      "pathParams": {
+        "itemId": "item-42"
+      },
+      "body": {
+        "name": "Widget",
+        "quantity": 3
+      },
+      "scanParams": [
+        "path:itemId"
+      ],
+      "scanBody": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/inventory/v1/items/{itemId}",
+      "pathParams": {
+        "itemId": "item-42"
+      },
+      "scanParams": [
+        "path:itemId"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/inventory/v1/stock/{warehouseId}/{itemId}",
+      "pathParams": {
+        "warehouseId": "wh-7",
+        "itemId": "item-42"
+      },
+      "scanParams": [
+        "path:warehouseId",
+        "path:itemId"
+      ]
+    }
+  ]
+}

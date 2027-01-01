@@ -1,0 +1,18 @@
+type Query {
+  forecast(city: String!, days: Int = 3): [Forecast!]!
+  stations: [Station!]!
+}
+
+type Mutation {
+  subscribeToCity(city: String!): Boolean!
+}
+
+type Forecast {
+  day: String!
+  summary: String!
+}
+
+type Station {
+  id: ID!
+  name: String!
+}

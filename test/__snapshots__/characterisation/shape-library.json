@@ -4,6 +4,7 @@
       "id": "string",
       "items": [
         {
+          "apiId": "string",
           "contextPath": "string",
           "contractVersion": "string",
           "defaultBody": "string",
@@ -19,6 +20,7 @@
   ],
   "favourites": [
     {
+      "apiId": "string",
       "contextPath": "string",
       "contractVersion": "string",
       "defaultBody": "string",

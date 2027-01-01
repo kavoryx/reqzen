@@ -1,0 +1,46 @@
+{
+  "id": "graphql-kotlin",
+  "kind": "graphql",
+  "serviceName": "graphql-kotlin",
+  "language": "",
+  "framework": "GraphQL",
+  "graphqlStack": "GraphQL (GraphQL \u00b7 Kotlin (best effort))",
+  "graphqlPath": "/graphql",
+  "operations": [
+    {
+      "type": "query",
+      "field": "shipments",
+      "arguments": [
+        "status",
+        "limit"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "status": "open",
+        "limit": 10
+      }
+    },
+    {
+      "type": "query",
+      "field": "shipment",
+      "arguments": [
+        "id"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "id": "s-1"
+      }
+    },
+    {
+      "type": "mutation",
+      "field": "dispatchShipment",
+      "arguments": [
+        "id"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "id": "s-1"
+      }
+    }
+  ]
+}

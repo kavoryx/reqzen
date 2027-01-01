@@ -1,0 +1,71 @@
+{
+  "id": "fastapi-py",
+  "kind": "rest",
+  "serviceName": "fastapi-py",
+  "language": "Python",
+  "framework": "FastAPI",
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/catalog/v1/products",
+      "query": {
+        "category": "toys",
+        "page": "0",
+        "size": "20"
+      },
+      "scanParams": [
+        "query:category",
+        "query:page",
+        "query:size"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/catalog/v1/products/{product_id}",
+      "pathParams": {
+        "product_id": "p-1"
+      },
+      "scanParams": [
+        "path:product_id"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/catalog/v1/products",
+      "body": {
+        "name": "Gadget",
+        "price": 9.99
+      },
+      "scanParams": [],
+      "scanBody": true,
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/catalog/v1/products/{product_id}",
+      "pathParams": {
+        "product_id": "p-1"
+      },
+      "body": {
+        "name": "Gadget",
+        "price": 9.99
+      },
+      "scanParams": [
+        "path:product_id"
+      ],
+      "scanBody": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/catalog/v1/products/{product_id}",
+      "pathParams": {
+        "product_id": "p-1"
+      },
+      "scanParams": [
+        "path:product_id"
+      ]
+    }
+  ]
+}

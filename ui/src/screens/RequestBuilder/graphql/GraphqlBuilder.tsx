@@ -136,13 +136,15 @@ export function GraphqlBuilder({ operation, schema, body, onBody, onBlockers, gu
         </p>
       ) : <p className="gql-warning" role="status">Subscriptions need streaming support, which is turned off in this build. The request will be sent as a normal POST.</p>)}
       <div className="gql-columns">
-        <div className="gql-col"><h4>Arguments</h4><ArgumentsForm schema={schema} args={args} form={form} errors={typed.errors} onChange={setForm} /></div>
-        <div className="gql-col"><h4>Document</h4>
+        <div className="gql-col gql-col-arguments"><h4>Arguments</h4><ArgumentsForm schema={schema} args={args} form={form} errors={typed.errors} onChange={setForm} /></div>
+        <div className="gql-col gql-col-document"><h4>Document</h4>
           <DocumentPreview query={query} custom={customQuery !== null} onEdit={setCustomQuery} onReset={() => setCustomQuery(null)} includeTypename={includeTypename} onTypename={setIncludeTypename} />
-          <h4>Variables</h4>
-          <VariablesEditor text={variablesText} onText={applyVariablesText} unknownKeys={unknownKeys} />
+          <details className="gql-fold" open>
+            <summary>Variables</summary>
+            <VariablesEditor text={variablesText} onText={applyVariablesText} unknownKeys={unknownKeys} />
+          </details>
         </div>
-        <div className="gql-col"><h4>Fields</h4>
+        <div className="gql-col gql-col-fields"><h4>Fields</h4>
           {schema ? <SelectionTree tree={tree} selection={selection} locks={locks} onChange={setSelection} maxFields={selectionOptions.maxFields} /> : <p className="gql-warning">The schema was not saved with this catalog, so fields cannot be listed. Edit the document by hand.</p>}
         </div>
       </div>

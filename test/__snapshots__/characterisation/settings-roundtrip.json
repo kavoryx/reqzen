@@ -11,6 +11,7 @@
     "depth": 8,
     "fields": 200
   },
+  "maxOpenTabs": 20,
   "mode": "dark",
   "notifyWhenDone": true,
   "palette": "teal",
@@ -20,7 +21,9 @@
     "restoreLastExecution": false,
     "retentionDays": 30
   },
+  "rescanMode": "keep",
   "restoreLastSession": true,
+  "scanMode": "automatic",
   "settingsOrder": [
     "appearance",
     "shortcuts",

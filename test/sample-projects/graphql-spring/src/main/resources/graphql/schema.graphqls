@@ -1,0 +1,24 @@
+type Query {
+  reviews(productId: ID!, limit: Int = 5): [Review!]!
+  review(id: ID!): Review
+}
+
+type Mutation {
+  addReview(input: NewReview!): Review!
+}
+
+type Subscription {
+  reviewAdded(productId: ID!): Review!
+}
+
+input NewReview {
+  productId: ID!
+  rating: Int!
+  comment: String
+}
+
+type Review {
+  id: ID!
+  rating: Int!
+  comment: String
+}

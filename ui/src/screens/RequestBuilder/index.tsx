@@ -285,15 +285,42 @@ export function RequestDialog({
   };
   const [copyState, setCopyState] = useState<'idle' | 'response' | 'curl'>('idle');
   const [authOpen, setAuthOpen] = useState(true);
+  const [copyError, setCopyError] = useState('');
   const copyText = async (value: string, kind: 'response' | 'curl') => {
+    setCopyError('');
+    const done = () => { setCopyState(kind); window.setTimeout(() => setCopyState('idle'), 1800); };
     try {
       await navigator.clipboard.writeText(value);
-      setCopyState(kind);
-      window.setTimeout(() => setCopyState('idle'), 1800);
-    } catch {
-      setCopyState('idle');
-    }
+      done();
+      return;
+    } catch { /* the browser clipboard can refuse (no permission, window not focused): try the older copy command below */ }
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const area = document.createElement('textarea');
+    area.value = value;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch { copied = false; }
+    area.remove();
+    opener?.focus();
+    if (copied) { done(); return; }
+    setCopyState('idle');
+    setCopyError(kind === 'curl' ? 'Could not copy the cURL command automatically. Select it below and copy it.' : 'Could not copy automatically. Select the text and copy it.');
   };
+  // The cURL command is shown and can be copied whether or not the request has produced a response, so a failing request can still be reproduced.
+  const curlPanel = (
+    <>
+      <div className="curl-copy-panel">
+        <div><strong>cURL command</strong><small>Token values are represented as &lt;TOKEN&gt; for safety.</small></div>
+        <Button type="button" onClick={() => { void copyText(curlCommand, 'curl'); }}>{copyState === 'curl' ? 'Copied' : 'Copy cURL'}</Button>
+      </div>
+      {copyError && <p className="field-error" role="alert">{copyError}</p>}
+      <pre className="curl-preview" tabIndex={0} aria-label="cURL command">{curlCommand}</pre>
+    </>
+  );
   return (
     <div className="request-scrim" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
@@ -650,6 +677,9 @@ export function RequestDialog({
                       {largeMessage && <p className="large-response-error">{largeMessage}</p>}
                     </div>
                   )}
+                  {typeof (displayedResult as { resolvedUrl?: unknown }).resolvedUrl === 'string' && (
+                    <p className="response-meta" role="status">The server answered 404 for the address as written, so Reqzen sent this request to {(displayedResult as { resolvedUrl: string }).resolvedUrl}. Reqzen will use that form next time.</p>
+                  )}
                   {Array.isArray((displayedResult as { retries?: unknown }).retries) && ((displayedResult as { retries: Array<{ attempt: number; reason: string; waitedMs: number }> }).retries).length > 0 && (
                     <div className="retry-list" role="status">
                       <p className="response-meta">Tried {((displayedResult as { retries: unknown[] }).retries).length + 1} times.</p>
@@ -701,23 +731,21 @@ export function RequestDialog({
                     </div>
                     </>
                   )}
-                  {selectedHistory?.request ? (
+                  {selectedHistory?.request && (
                     <details className="stored-request-details">
                       <summary>Stored request</summary>
                       <pre>{JSON.stringify(selectedHistory.request, null, 2)}</pre>
                     </details>
-                  ) : (
-                    <>
-                      <div className="curl-copy-panel">
-                        <div><strong>cURL command</strong><small>Token values are represented as &lt;TOKEN&gt; for safety.</small></div>
-                        <Button type="button" onClick={() => { void copyText(curlCommand, 'curl'); }}>{copyState === 'curl' ? 'Copied' : 'Copy cURL'}</Button>
-                      </div>
-                      <pre className="curl-preview">{curlCommand}</pre>
-                    </>
                   )}
+                  {curlPanel}
                 </div>
-              ) : busy ? <div className="response-placeholder"><span className="spinner" />Waiting for the server…</div>
-                : <div className="response-placeholder"><span className="response-placeholder-icon"><Icon name="arrow-up-right" size={20} /></span><strong>Ready when you are</strong><p>Review the request, then select Send.</p></div>}
+              ) : (
+                <>
+                  {busy ? <div className="response-placeholder"><span className="spinner" />Waiting for the server…</div>
+                    : <div className="response-placeholder"><span className="response-placeholder-icon"><Icon name="arrow-up-right" size={20} /></span><strong>Ready when you are</strong><p>Review the request, then select Send.</p></div>}
+                  <div className="response-result curl-standalone">{curlPanel}</div>
+                </>
+              )}
           </section>
         </div>
         <div

@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: reviews-service
+  graphql:
+    http:
+      path: /reviews/graphql

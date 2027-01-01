@@ -1,0 +1,69 @@
+{
+  "id": "graphql-dgs",
+  "kind": "graphql",
+  "serviceName": "library-service",
+  "language": "Java",
+  "framework": "GraphQL",
+  "graphqlStack": "GraphQL (GraphQL \u00b7 Netflix DGS)",
+  "graphqlPath": "/library/graphql",
+  "operations": [
+    {
+      "type": "query",
+      "field": "books",
+      "arguments": [
+        "author",
+        "first"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "author": "Ursula",
+        "first": 5
+      }
+    },
+    {
+      "type": "query",
+      "field": "book",
+      "arguments": [
+        "id"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "id": "b-1"
+      },
+      "permissions": [
+        "book:read"
+      ]
+    },
+    {
+      "type": "mutation",
+      "field": "addBook",
+      "arguments": [
+        "input"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "input": {
+          "title": "Dispossessed",
+          "author": "Ursula"
+        }
+      },
+      "permissions": [
+        "book:write"
+      ]
+    },
+    {
+      "type": "mutation",
+      "field": "removeBook",
+      "arguments": [
+        "id"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "id": "b-1"
+      },
+      "permissions": [
+        "book:write"
+      ]
+    }
+  ]
+}

@@ -10,7 +10,7 @@ const channels = fs.readdirSync(dir).filter((n) => n.endsWith('.js') && !['index
   .flatMap((n) => [...fs.readFileSync(path.join(dir, n), 'utf8').matchAll(/ipcMain\.handle\('([^']+)'/g)].map((m) => m[1]));
 
 test('every registered channel has a schema, and every schema belongs to a channel', () => {
-  assert.equal(channels.length, 209);
+  assert.equal(channels.length, 210);
   assert.deepEqual([...channels].sort(), Object.keys(schemas).sort());
 });
 
@@ -75,6 +75,11 @@ test('github:scan and deleteClone and find:run', () => {
   assert.ok(validatePayload(scan, { mode: 'shell', sources: [] }).length);
   assert.ok(validatePayload(scan, { sources: [{ repo: 1 }] }).length);
   assert.ok(validatePayload(scan, { sources: [], evil: true }).length);
+  // The project preview lets a part (REST or GraphQL) be left out of a scan: the list travels with each source.
+  assert.deepEqual(validatePayload(scan, { mode: 'folder', sources: [{ repo: '/a', service: 'x', exclude: [] }, { repo: '/b', service: 'y', exclude: ['graphql'] }, { repo: '/c', service: 'z', exclude: ['rest', 'graphql'] }], splitProjects: false, generateDocs: true, refresh: false }), []);
+  assert.ok(validatePayload(scan, { sources: [{ repo: '/a', exclude: ['soap'] }] }).length);
+  assert.ok(validatePayload(scan, { sources: [{ repo: '/a', exclude: 'rest' }] }).length);
+  assert.ok(validatePayload(scan, { sources: [{ repo: '/a', exclude: ['rest', 'graphql', 'rest'] }] }).length);
   assert.ok(validatePayload(scan, undefined).length);
   assert.deepEqual(validatePayload(schemas['github:deleteClone'], { path: '/x' }), []);
   assert.ok(validatePayload(schemas['github:deleteClone'], { path: 5 }).length);

@@ -1,0 +1,13 @@
+type Query {
+  order(id: ID!): Order
+  orders(page: Int = 0): [Order!]!
+}
+
+type Mutation {
+  cancelOrder(id: ID!): Order!
+}
+
+type Order {
+  id: ID!
+  status: String!
+}

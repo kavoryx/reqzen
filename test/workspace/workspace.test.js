@@ -117,6 +117,8 @@ test('import after export gives back the same data (round trip), and a second ex
   assert.deepEqual(names(back.library.collections), names(app.library.collections));
   assert.deepEqual(back.library.favourites, app.library.favourites);
   assert.deepEqual(back.library.hiddenApis, app.library.hiddenApis);
+  // Shared files carry no api id; it is worked out again from what each API is.
+  assert.equal(JSON.stringify(files(dir)).includes('apiId'), false);
   assert.deepEqual(back.flows, app.flows);
   assert.deepEqual(back.customFieldDefinitions, app.customFieldDefinitions);
   assert.deepEqual(back.overrides, fromApp(app).overrides);

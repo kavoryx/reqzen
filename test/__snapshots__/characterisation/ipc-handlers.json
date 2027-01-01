@@ -171,6 +171,7 @@
   "snapshot:merge",
   "snapshot:open",
   "snapshot:remove",
+  "snapshot:rename",
   "snapshot:saveCustomFields",
   "snapshot:select",
   "storage:list",

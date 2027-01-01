@@ -15,7 +15,7 @@ import { ProfileChip } from './profiles/ProfileChip.tsx';
 import { loadProfiles } from './profiles/switch.ts';
 import { PROFILES_CHANGED, showProfileChip, type ProfileState } from './profiles/model.ts';
 import { TabBar } from './components/TabBar/index.tsx';
-import { closeTab as closeTabState, draftsEqual, emptyTabs, fromSession, markClean as markTabClean, openTab as openTabState, setDraft as setTabDraft, tabTitle, toSession, type TabDraft, type TabsState } from './state/tabs.ts';
+import { closeTab as closeTabState, closeTabs as closeTabsState, draftsEqual, emptyTabs, fromSession, markClean as markTabClean, moveTabBefore, openTab as openTabState, operationTabTitle, setDraft as setTabDraft, tabLimit, tabsToClose, toSession, type CloseMode, type TabDraft, type TabsState } from './state/tabs.ts';
 import { arrayOf, errorMessage, record, type Platform } from './bridge';
 import { api } from './api/client';
 import { describeRecent } from './lib/recent.ts';
@@ -42,7 +42,7 @@ import { scannedOperationsFor, type SchemaFetchResult } from './lib/graphql/drif
 import { customRequestContentType, customRequestHeaderText, emptyRequestBody, legacyRequestBody, parseCustomRequestHeaders, requestBodyFromHistory, requestBodyFromOperation, requestBodyText, resolveRequestBodyVariables } from './lib/requestBody.ts';
 import { requestResultFailed, resultError } from './lib/results.ts';
 import { matchesShortcut, shortcut } from './lib/shortcuts.ts';
-import { apiFieldsFor, libraryItem, parseSnapshot, requestBuilderParameters, routeUrl, sameLibraryItem } from './lib/snapshot.ts';
+import { apiFieldsFor, libraryItem, libraryItemKey, libraryItemLabel, parseSnapshot, requestBuilderParameters, matchesRecent, routeUrl, sameLibraryItem } from './lib/snapshot.ts';
 import type { ApiFieldDefinition, CustomFieldDefinition, Operation, Snapshot } from './types/api.ts';
 import type { RecentApi, RequestBodyDefinition, RequestExecutionDraft, RequestHistoryEntry } from './types/request.ts';
 import type { LibraryTab, Preferences, SettingsSection, ShortcutAction, View, RegistryCommand } from './types/ui.ts';
@@ -223,6 +223,8 @@ function App() {
   const [customRequestConfirmation, setCustomRequestConfirmation] = useState('');
   const [customRequestConfirmationRequired, setCustomRequestConfirmationRequired] = useState(false);
   const [localProjectSelection, setLocalProjectSelection] = useState<string[]>([]);
+  // Parts of a project ("rest", "graphql") the person unticked in the project preview, by project key.
+  const [localStackSkips, setLocalStackSkips] = useState<Record<string, string[]>>({});
   const [docsSettings, setDocsSettings] = useState<Record<string, unknown>>({});
   const [tokenTypes, setTokenTypes] = useState<TokenType[]>([]);
   const [tokenEditor, setTokenEditor] = useState<TokenType | null>(null);
@@ -244,6 +246,8 @@ function App() {
   const [documentationMode, setDocumentationMode] = useState<'automatic' | 'manual'>('automatic');
   const [closeRequest, setCloseRequest] = useState(false);
   const [snapshotRemoveId, setSnapshotRemoveId] = useState<string | null>(null);
+  // The source being renamed (a scan or an opened file) and the name typed so far.
+  const [sourceRename, setSourceRename] = useState<{ id: string; name: string; problem: string } | null>(null);
   const [accessTokenOpen, setAccessTokenOpen] = useState(false);
   const [tokenExpiryByEnvironment, setTokenExpiryByEnvironment] = useState<Record<string, number>>({});
   const [bindingOverrides, setBindingOverrides] = useState<string[]>([]);
@@ -271,6 +275,8 @@ function App() {
   const findSelectionRef = useRef({ start: 0, end: 0 });
   const requestPlanningSequence = useRef(0);
   const requestRestoreSequence = useRef(0);
+  /** The restore sequence in which the person last chose an environment themselves; a late restore from History must not undo that choice. */
+  const requestEnvironmentPicked = useRef(-1);
   const overflowRef = useRef<HTMLDivElement>(null);
   const aiSearchSequence = useRef(0);
   const latestSearch = useRef(search);
@@ -563,6 +569,10 @@ function App() {
           acceptAllIncompleteContracts: saved.acceptAllIncompleteContracts === true,
           acceptedIncompleteServices: arrayOf<string>(saved.acceptedIncompleteServices),
           showHeaderParameters: saved.showHeaderParameters === true,
+          // These were not restored before, so a restart showed the defaults and the next change to any setting wrote them back.
+          maxOpenTabs: Number.isInteger(saved.maxOpenTabs) && Number(saved.maxOpenTabs) >= 2 && Number(saved.maxOpenTabs) <= 50 ? Number(saved.maxOpenTabs) : defaultPreferences.maxOpenTabs,
+          scanMode: saved.scanMode === 'chosen' ? 'chosen' : 'automatic',
+          rescanMode: saved.rescanMode === 'replace' ? 'replace' : 'keep',
           useAccessTokenByDefault: typeof saved.useAccessTokenByDefault === 'boolean'
             ? saved.useAccessTokenByDefault
             : defaultPreferences.useAccessTokenByDefault,
@@ -892,6 +902,13 @@ function App() {
   // Switching to a production environment explains once per session that writes ask for confirmation.
   const switchEnvironment = (id: string) => {
     setActiveEnvironmentId(id);
+    // An open request follows the environment switch, so its address and token never show a different environment than the one chosen.
+    if (selectedOperation) {
+      const chosen = environments.find((item) => (item.id || item.environmentId) === id);
+      requestEnvironmentPicked.current = requestRestoreSequence.current;
+      setRequestEnvironmentId(id);
+      setRequestToken(tokensByEnvironment[chosen?.environmentId || chosen?.id || id] || '');
+    }
     emit({ type: 'environment', environmentId: id });
     const next = environments.find((item) => (item.id || item.environmentId) === id);
     if (next?.production && !announcedProduction.current.has(id)) {
@@ -1337,6 +1354,34 @@ function App() {
     else if (step === 'ask' && chatEnabled) setChatOpen(true);
   };
 
+  const renameSource = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!sourceRename) return;
+    const name = sourceRename.name.replace(/\s+/g, ' ').trim();
+    if (name.length < 1 || name.length > 80) {
+      setSourceRename({ ...sourceRename, problem: 'Enter a name of 1 to 80 characters.' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = record(await desktop.renameSnapshot(sourceRename.id, name));
+      const problem = resultError(result);
+      if (problem) {
+        setSourceRename({ ...sourceRename, problem });
+        return;
+      }
+      const saved = record(result.snapshot);
+      if (sourceRename.id === activeSnapshotId && typeof saved.name === 'string') setSnapshotName(saved.name);
+      await refreshWorkspaceSnapshots();
+      setSourceRename(null);
+      notify('Source renamed.', 'success');
+    } catch (error) {
+      setSourceRename({ ...sourceRename, problem: `Could not rename: ${errorMessage(error)}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const removeSnapshot = async (id: string) => {
     setBusy(true);
     try {
@@ -1383,11 +1428,13 @@ function App() {
       }
       const projects = arrayOf<Project>(record(result).projects);
       if (projects.length === 0) {
-        notify('No supported API projects with endpoints were found in that folder.', 'info');
+        const reasons = arrayOf<string>(record(result).reasons);
+        notify(`No supported API projects with endpoints were found in that folder.${reasons.length ? ` ${reasons.join(' ')}` : ''}`, 'info');
         return;
       }
       setLocalProjects(projects.map((project) => ({ ...project, absolute: project.absolute || picked.path })));
       setLocalProjectSelection(projects.map((project) => `${project.path}-${project.name}`));
+      setLocalStackSkips({});
     } catch (error) {
       notify(`Could not scan that folder: ${errorMessage(error)}`, 'error');
     } finally {
@@ -1425,6 +1472,7 @@ function App() {
     const sources = projects.map((project) => ({
       repo: project.absolute || project.path,
       service: project.name,
+      exclude: localStackSkips[`${project.path}-${project.name}`] || [],
     }));
     setBusy(true);
     try {
@@ -1574,10 +1622,7 @@ function App() {
   const removeFavouriteItem = async (item: LibraryItem) => {
     const next = {
       ...library,
-      favourites: library.favourites.filter((favourite) => !(favourite.httpMethod === item.httpMethod
-        && favourite.pathTemplate === item.pathTemplate
-        && favourite.serviceName === item.serviceName
-        && favourite.contractVersion === item.contractVersion)),
+      favourites: library.favourites.filter((favourite) => !sameLibraryItem(favourite, item)),
     };
     try {
       await persistLibrary(next);
@@ -1591,11 +1636,7 @@ function App() {
     const next = {
       ...library,
       collections: library.collections.map((collection) => collection.id === collectionId
-        ? { ...collection, items: collection.items.filter((existing) => !(existing.operationId === item.operationId
-          || (existing.httpMethod === item.httpMethod
-            && existing.pathTemplate === item.pathTemplate
-            && existing.serviceName === item.serviceName
-            && existing.contractVersion === item.contractVersion))) }
+        ? { ...collection, items: collection.items.filter((existing) => !(existing.operationId === item.operationId || sameLibraryItem(existing, item))) }
         : collection),
     };
     try {
@@ -1652,17 +1693,11 @@ function App() {
 
   const toggleFavourite = async (operation: Operation) => {
     const item = libraryItem(operation);
-    const exists = library.favourites.some((favourite) =>
-      favourite.httpMethod === item.httpMethod
-      && favourite.pathTemplate === item.pathTemplate
-      && favourite.serviceName === item.serviceName
-      && favourite.contractVersion === item.contractVersion);
+    const exists = library.favourites.some((favourite) => sameLibraryItem(favourite, item));
     const next = {
       ...library,
       favourites: exists
-        ? library.favourites.filter((favourite) => !(favourite.httpMethod === item.httpMethod
-          && favourite.pathTemplate === item.pathTemplate && favourite.serviceName === item.serviceName
-          && favourite.contractVersion === item.contractVersion))
+        ? library.favourites.filter((favourite) => !sameLibraryItem(favourite, item))
         : [...library.favourites, item],
     };
     try {
@@ -1802,6 +1837,39 @@ function App() {
     else setSelectedOperation(null);
   };
 
+  // Drag or Alt + arrows: a tab takes the place of another tab in the list.
+  const moveTabOnto = (id: string, targetId: string) => {
+    const next = moveTabBefore(tabsRef.current, id, targetId);
+    if (next === tabsRef.current) return;
+    tabsRef.current = next;
+    setTabs(next);
+  };
+
+  // Close several tabs at once (All tabs list). The tabs counted are the ones shown, which belong to the open catalog.
+  const [bulkClose, setBulkClose] = useState<{ ids: string[]; unsent: number; label: string } | null>(null);
+  const closeTabsNow = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const before = tabsRef.current;
+    ids.forEach((id) => cleanDrafts.current.delete(id));
+    const next = closeTabsState(before, ids);
+    tabsRef.current = next;
+    setTabs(next);
+    if (!ids.includes(before.activeId)) return;
+    const following = next.tabs.find((item) => item.id === next.activeId);
+    const operation = following ? operationForTab(following) : undefined;
+    if (following && operation) void openOperation(operation, '', following.workspaceId);
+    else setSelectedOperation(null);
+  };
+  const closeManyTabs = (mode: CloseMode) => {
+    const current = tabsRef.current;
+    const visible = { tabs: current.tabs.filter((item) => item.workspaceId === activeSnapshotId), activeId: current.activeId };
+    const doomed = tabsToClose(visible, mode, current.activeId);
+    if (doomed.length === 0) return;
+    const unsent = doomed.filter((item) => item.dirty).length;
+    if (unsent === 0) { closeTabsNow(doomed.map((item) => item.id)); return; }
+    setBulkClose({ ids: doomed.map((item) => item.id), unsent, label: mode === 'all' ? 'all open tabs' : 'the other tabs' });
+  };
+
   const reopenRestored = () => {
     setRestoredNotice(null);
     const current = tabsRef.current;
@@ -1816,9 +1884,9 @@ function App() {
     emit({ type: 'browse' });
     const opened = openTabState(tabsRef.current, {
       workspaceId, operationId: operation.operationId,
-      title: tabTitle(operation.summary, operation.httpMethod, operation.pathTemplate),
-    }, crypto.randomUUID());
-    if (opened.refused) { notify('You have 12 open requests with unsent edits. Close one first.', 'error'); return; }
+      title: operationTabTitle(operation),
+    }, crypto.randomUUID(), tabLimit(preferences.maxOpenTabs));
+    if (opened.refused) { notify(`You have ${tabLimit(preferences.maxOpenTabs)} open requests with unsent edits. Close one first, or raise the limit in Settings.`, 'error'); return; }
     tabsRef.current = opened.state;
     setTabs(opened.state);
     setSelectedOperation(operation);
@@ -1882,12 +1950,18 @@ function App() {
             : null;
         }
       }
+      // A History entry that belongs to another API (for example another GraphQL field on the same address) is never shown here.
+      if (entry && entry.operationId && entry.operationId !== operation.operationId) entry = null;
       if (!entry || sequence !== requestRestoreSequence.current) return;
       const savedDraft = entry.request?.draft;
+      // The environment is restored from History only if the person has not picked one since this request was opened.
+      const environmentPicked = requestEnvironmentPicked.current === sequence;
       if (savedDraft) {
         const restoredEnvironmentId = savedDraft.environmentId || defaultEnvironmentId;
-        setRequestEnvironmentId(restoredEnvironmentId);
-        setRequestToken(tokensByEnvironment[restoredEnvironmentId] || '');
+        if (!environmentPicked) {
+          setRequestEnvironmentId(restoredEnvironmentId);
+          setRequestToken(tokensByEnvironment[restoredEnvironmentId] || '');
+        }
         setRequestUseAccessToken(savedDraft.useAccessToken);
         setRequestValues(savedDraft.values || {});
         setRequestDocument(savedDraft.document || '');
@@ -1895,7 +1969,7 @@ function App() {
         setRequestBody(requestBodyFromHistory(savedDraft.body, fallbackBody));
         setAcceptIncomplete(savedDraft.acceptIncomplete);
         rebaseline.current = true;
-      } else if (entry.environmentName) {
+      } else if (entry.environmentName && !environmentPicked) {
         const matchedEnvironment = environments.find((item) => item.name === entry.environmentName);
         const restoredEnvironmentId = matchedEnvironment?.environmentId || matchedEnvironment?.id || defaultEnvironmentId;
         setRequestEnvironmentId(restoredEnvironmentId);
@@ -1926,18 +2000,12 @@ function App() {
         setSnapshotName(saved.name);
         setActiveSnapshotId(String(saved.id || recent.workspaceId));
         setView('catalog');
-        const operation = parsed.operations.find((item) =>
-          item.operationId === recent.operationId
-          && item.httpMethod === recent.operation.method
-          && item.pathTemplate === recent.operation.path);
+        const operation = parsed.operations.find((item) => matchesRecent(item, recent));
         if (!operation) throw new Error('This API no longer exists in the snapshot.');
         await openOperation(operation, recent.historyId, String(saved.id || recent.workspaceId));
         return;
       }
-      const operation = snapshot?.operations.find((item) =>
-        item.operationId === recent.operationId
-        && item.httpMethod === recent.operation.method
-        && item.pathTemplate === recent.operation.path);
+      const operation = snapshot?.operations.find((item) => matchesRecent(item, recent));
       if (!operation) throw new Error('This API no longer exists in the snapshot.');
       await openOperation(operation, recent.historyId, recent.workspaceId);
     } catch (error) {
@@ -2794,21 +2862,21 @@ function App() {
     <div className="app-frame">
       <FullTextPreview />
       <ConfirmHost />
+      {bulkClose && (
+        <Dialog title={`Close ${bulkClose.label}?`} detail={`${bulkClose.unsent} of ${bulkClose.ids.length} ${bulkClose.ids.length === 1 ? 'tab has' : 'tabs have'} edits you have not sent. Closing them loses those edits. The saved requests are not changed.`} variant="sheet" tone="destructive" className="confirm-dialog" onClose={() => setBulkClose(null)}>
+          <div className="dialog-actions confirm-actions">
+            <Button type="button" data-autofocus="" onClick={() => setBulkClose(null)}>Cancel</Button>
+            <Button type="button" onClick={() => { const keep = new Set(tabsRef.current.tabs.filter((item) => item.dirty).map((item) => item.id)); closeTabsNow(bulkClose.ids.filter((id) => !keep.has(id))); setBulkClose(null); }}>Close only tabs without edits</Button>
+            <Button type="button" variant="primary" onClick={() => { closeTabsNow(bulkClose.ids); setBulkClose(null); }}>Close all anyway</Button>
+          </div>
+        </Dialog>
+      )}
       {help && (
         <HelpPanel
           initialQuery={help.query} initialCode={help.code} onClose={() => setHelp(null)}
           onOpenSetting={(section, id) => { openSettings(asSettingsSection(section)); setFocusSetting({ id, nonce: Date.now() }); }}
           onReplayTour={() => { clearTour(); setTour(emptyTour); setHelp(null); if (sampleActive) setView('catalog'); else void startSample(); }}
         />
-      )}
-      {restoredNotice && !selectedOperation && (
-        <div className="restore-banner" role="status">
-          <span>Restored {restoredNotice.tabs} open {restoredNotice.tabs === 1 ? 'request' : 'requests'}{restoredNotice.unsent ? `, ${restoredNotice.unsent} with edits you had not sent` : ''}.</span>
-          <span className="button-row">
-            <button type="button" className="text-button" onClick={reopenRestored}>Reopen</button>
-            <button type="button" className="text-button" onClick={() => setRestoredNotice(null)}>Dismiss</button>
-          </span>
-        </div>
       )}
       <header className="topbar">
         <button className="brand no-drag" type="button" onClick={() => setView('home')} aria-label="Reqzen home">
@@ -2924,6 +2992,15 @@ function App() {
           </div>
         </div>
       </header>
+      {restoredNotice && !selectedOperation && (
+        <div className="restore-banner" role="status">
+          <span>Restored {restoredNotice.tabs} open {restoredNotice.tabs === 1 ? 'request' : 'requests'}{restoredNotice.unsent ? `, ${restoredNotice.unsent} with edits you had not sent` : ''}.</span>
+          <span className="button-row">
+            <button type="button" className="text-button" onClick={reopenRestored}>Reopen</button>
+            <button type="button" className="text-button" onClick={() => setRestoredNotice(null)}>Dismiss</button>
+          </span>
+        </div>
+      )}
       <div className={`workspace workspace-${workspaceSide} ${workspaceCollapsed ? 'workspace-collapsed' : ''}`} style={{ '--workspace-width': `${workspaceWidth}px` } as CSSProperties}>
         {view !== 'home' && (
           <aside className="sidebar" aria-label="Main navigation">
@@ -2937,10 +3014,13 @@ function App() {
               <p className="sidebar-label">Sources <span>{workspaceSnapshots.length}</span></p>
               {workspaceSnapshots.map((item) => (
                 <div className={`snapshot-source ${item.id === activeSnapshotId ? 'active' : ''}`} key={item.id}>
-                  <button type="button" className="snapshot-source-main" onClick={() => { void selectSnapshot(item.id); }} title={item.name}>
+                  <button type="button" className="snapshot-source-main" onClick={() => { void selectSnapshot(item.id); }} onDoubleClick={() => setSourceRename({ id: item.id, name: item.name, problem: '' })} title={item.name}>
                     <span className="service-bullet"><Icon name="catalog" /></span><span><strong>{item.name}</strong><small>{item.operationCount} APIs</small></span>
                   </button>
-                  <button type="button" className="snapshot-source-remove" aria-label={`Remove ${item.name}`} onClick={() => setSnapshotRemoveId(item.id)}><Icon name="close" /></button>
+                  <span className="snapshot-source-actions">
+                    <button type="button" className="snapshot-source-rename" aria-label={`Rename ${item.name}`} title="Rename" onClick={() => setSourceRename({ id: item.id, name: item.name, problem: '' })}><Icon name="edit" /></button>
+                    <button type="button" className="snapshot-source-remove" aria-label={`Remove ${item.name}`} title="Remove" onClick={() => setSnapshotRemoveId(item.id)}><Icon name="close" /></button>
+                  </span>
                 </div>
               ))}
               <button type="button" className="sidebar-add-source" onClick={() => { void openSnapshot(); }}><Icon name="plus" /> Add snapshot</button>
@@ -2954,13 +3034,13 @@ function App() {
                 {library.favourites.length > 0 && <button type="button" onClick={() => { setLibraryTab('favorites'); setView('collections'); }}>View all</button>}
               </p>
               {!preferences.sidebar.favouritesCollapsed && (library.favourites.length ? library.favourites.slice(0, 5).map((item) => {
-                const operation = snapshot?.operations.find((row) => row.operationId === item.operationId);
+                const operation = snapshot?.operations.find((row) => sameLibraryItem(libraryItem(row), item));
                 return (
-                  <div className="sidebar-favourite-row" key={`${item.serviceName}-${item.httpMethod}-${item.pathTemplate}`}>
+                  <div className="sidebar-favourite-row" key={libraryItemKey(item)}>
                     <button className="sidebar-favourite" type="button" onClick={() => operation && openOperation(operation)}>
-                      <MethodBadge method={item.httpMethod} /><span>{item.pathTemplate}</span>
+                      <MethodBadge method={item.httpMethod} /><span>{libraryItemLabel(item)}</span>
                     </button>
-                    <button className="sidebar-favourite-remove" type="button" aria-label={`Remove ${item.pathTemplate} from Favorites`} title="Remove from Favorites" onClick={() => { void removeFavouriteItem(item); }}><Icon name="close" /></button>
+                    <button className="sidebar-favourite-remove" type="button" aria-label={`Remove ${libraryItemLabel(item)} from Favorites`} title="Remove from Favorites" onClick={() => { void removeFavouriteItem(item); }}><Icon name="close" /></button>
                   </div>
                 );
               }) : <p className="sidebar-empty">Favorite APIs to keep them close.</p>)}
@@ -2975,9 +3055,9 @@ function App() {
               {!preferences.sidebar.recentCollapsed && (recentApis.length ? recentApis.slice(0, 5).map((item) => (
                 <div className="sidebar-favourite-row" key={item.key}>
                   <button className="sidebar-favourite" type="button" disabled={!item.available} onClick={() => { void openRecentApi(item); }} title={`${item.snapshotName} · ${item.status === null ? item.outcome : `HTTP ${item.status}`}`}>
-                    <MethodBadge method={item.operation.method} /><span>{item.operation.path}</span>
+                    <MethodBadge method={item.operation.method} /><span>{libraryItemLabel(item.operation)}</span>
                   </button>
-                  <button className="sidebar-favourite-remove" type="button" aria-label={`Remove ${item.operation.path} from Recent APIs`} onClick={() => { void hideRecentApi(item.key); }}><Icon name="close" /></button>
+                  <button className="sidebar-favourite-remove" type="button" aria-label={`Remove ${libraryItemLabel(item.operation)} from Recent APIs`} onClick={() => { void hideRecentApi(item.key); }}><Icon name="close" /></button>
                 </div>
               )) : <p className="sidebar-empty">Executed APIs will appear here.</p>)}
             </div>
@@ -3238,6 +3318,7 @@ function App() {
           environments={environments}
           activeEnvironmentId={requestEnvironmentId}
           onEnvironment={(id) => {
+            requestEnvironmentPicked.current = requestRestoreSequence.current;
             setRequestEnvironmentId(id);
             emit({ type: 'environment', environmentId: id });
             const environment = environments.find((item) => (item.id || item.environmentId) === id);
@@ -3294,7 +3375,7 @@ function App() {
           onClose={() => setSelectedOperation(null)}
           onHelp={(code) => setHelp({ query: '', code })}
           tabBar={tabs.tabs.filter((item) => item.workspaceId === activeSnapshotId).length > 1 ? (
-            <TabBar tabs={tabs.tabs.filter((item) => item.workspaceId === activeSnapshotId)} activeId={tabs.activeId} onActivate={switchToTab} onClose={(id) => { void closeTabById(id); }} />
+            <TabBar tabs={tabs.tabs.filter((item) => item.workspaceId === activeSnapshotId)} activeId={tabs.activeId} onActivate={switchToTab} onClose={(id) => { void closeTabById(id); }} onMove={moveTabOnto} onCloseMany={closeManyTabs} />
           ) : null}
         />
       )}
@@ -3357,13 +3438,34 @@ function App() {
           <div className="project-list">
             {localProjects.map((project) => {
               const key = `${project.path}-${project.name}`;
+              const stacks = project.stacks || [];
+              const skipped = localStackSkips[key] || [];
               return (
-                <label className="project-row project-select-row" key={key}>
-                  <input type="checkbox" checked={localProjectSelection.includes(key)} onChange={(event) => setLocalProjectSelection((current) => event.target.checked ? [...current, key] : current.filter((id) => id !== key))} />
-                  <span className="project-icon"><Icon name="folder" /></span>
-                  <div><strong>{project.name}</strong><small>{project.manifest || project.frameworks?.join(' · ') || project.path}</small></div>
-                  <span className="project-count">{project.languages?.join(', ') || ''}{project.operations ? ` · ${project.operations} APIs` : ''}</span>
-                </label>
+                <div className="project-select-group" key={key}>
+                  <label className="project-row project-select-row">
+                    <input type="checkbox" checked={localProjectSelection.includes(key)} onChange={(event) => setLocalProjectSelection((current) => event.target.checked ? [...current, key] : current.filter((id) => id !== key))} />
+                    <span className="project-icon"><Icon name="folder" /></span>
+                    <div><strong>{project.name}</strong><small>{project.manifest || project.frameworks?.join(' · ') || project.path}</small></div>
+                    <span className="project-count">{project.languages?.join(', ') || ''}{project.operations ? ` · ${project.operations} APIs` : ''}</span>
+                  </label>
+                  {stacks.length > 1 && (
+                    <div className="project-stacks" role="group" aria-label={`Parts of ${project.name} to scan`}>
+                      {stacks.map((stack) => (
+                        <label className="project-stack" key={stack.id} data-stack={stack.id}>
+                          <input
+                            type="checkbox"
+                            checked={!skipped.includes(stack.id)}
+                            onChange={(event) => setLocalStackSkips((current) => {
+                              const left = (current[key] || []).filter((id) => id !== stack.id);
+                              return { ...current, [key]: event.target.checked ? left : [...left, stack.id] };
+                            })}
+                          />
+                          <span>{stack.id === 'graphql' ? 'GraphQL' : 'REST'}<small>{stack.label} · {stack.operations} {stack.operations === 1 ? 'API' : 'APIs'}</small></span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -3697,6 +3799,17 @@ function App() {
         />
       )}
 
+      {sourceRename && (
+        <Dialog title="Rename source" detail="This name is shown in the Sources list and at the top of the catalog. Scanning the same projects again keeps it." onClose={() => setSourceRename(null)}>
+          <form className="dialog-form" onSubmit={(event) => { void renameSource(event); }}>
+            <Field label="Name">
+              <input autoFocus value={sourceRename.name} maxLength={80} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setSourceRename({ ...sourceRename, name: event.target.value, problem: '' })} />
+            </Field>
+            {sourceRename.problem && <p className="field-error" role="alert">{sourceRename.problem}</p>}
+            <div className="dialog-actions"><Button type="button" onClick={() => setSourceRename(null)}>Cancel</Button><Button variant="primary" type="submit" disabled={busy || sourceRename.name.trim() === ''}>Save name</Button></div>
+          </form>
+        </Dialog>
+      )}
       {snapshotRemoveId && (
         <ConfirmDialog
           request={{ title: 'Remove this snapshot?', what: `Snapshot “${workspaceSnapshots.find((item) => item.id === snapshotRemoveId)?.name || 'this snapshot'}” and its APIs`, where: 'Your workspace on this computer', consequence: 'The snapshot and its APIs are removed from the workspace. Other snapshots and your own environments are kept.', confirmLabel: 'Remove snapshot', tone: 'destructive' }}

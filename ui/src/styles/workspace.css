@@ -47,14 +47,17 @@
 .sidebar-controls button, .service-controls button { display: grid; width: 22px; height: 22px; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--soft); cursor: pointer; font-size: var(--font-size-md); }
 .sidebar-controls button:hover, .service-controls button:hover { background: var(--surface-subtle); color: var(--accent); }
 .snapshot-group { max-height: 42vh; overflow: auto; }
-.snapshot-source { display: grid; grid-template-columns: minmax(0, 1fr) 24px; align-items: center; border-radius: 6px; }
+.snapshot-source { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-radius: 6px; }
 .snapshot-source.active { background: var(--accent-soft); }
 .snapshot-source-main { display: flex; min-width: 0; align-items: center; gap: var(--space-2); padding: 7px 5px 7px 9px; border: 0; background: transparent; color: var(--muted); text-align: left; cursor: pointer; }
 .snapshot-source-main > span:last-child { display: grid; min-width: 0; gap: 2px; }
 .snapshot-source-main strong { overflow: hidden; font-size: var(--font-size-xs); font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
 .snapshot-source-main small { color: var(--soft); font-size: var(--font-size-2xs); }
-.snapshot-source-remove { width: 24px; height: 24px; border: 0; border-radius: 5px; background: transparent; color: var(--soft); cursor: pointer; opacity: 0; }
-.snapshot-source:hover .snapshot-source-remove, .snapshot-source-remove:focus-visible { opacity: 1; }
+.snapshot-source-actions { display: inline-flex; align-items: center; gap: 2px; padding-right: 4px; }
+.snapshot-source-remove, .snapshot-source-rename { display: grid; width: 24px; height: 24px; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--soft); cursor: pointer; opacity: 0; }
+/* Shown on hover, on keyboard focus, and always on the source that is open, so the rename action can be found. */
+.snapshot-source:hover .snapshot-source-remove, .snapshot-source:hover .snapshot-source-rename, .snapshot-source-remove:focus-visible, .snapshot-source-rename:focus-visible, .snapshot-source.active .snapshot-source-rename { opacity: 1; }
+.snapshot-source-rename:hover { background: var(--accent-soft); color: var(--accent); }
 .snapshot-source-remove:hover { background: var(--danger-soft); color: var(--danger); }
 .sidebar-add-source { padding: 7px 9px; border: 0; border-radius: 5px; background: transparent; color: var(--accent); text-align: left; cursor: pointer; font-size: var(--font-size-xs); }
 .sidebar-add-source:hover { background: var(--surface-subtle); }

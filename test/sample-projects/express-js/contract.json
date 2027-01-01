@@ -1,0 +1,81 @@
+{
+  "id": "express-js",
+  "kind": "rest",
+  "serviceName": "users-service",
+  "language": "JavaScript",
+  "framework": "Express",
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/users/v1/users",
+      "query": {
+        "role": "admin"
+      },
+      "scanParams": [
+        "query:role"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/users/v1/users/{userId}",
+      "pathParams": {
+        "userId": "u-1"
+      },
+      "scanParams": [
+        "path:userId"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/users/v1/users",
+      "body": {
+        "name": "Ada Example",
+        "email": "ada@example.com"
+      },
+      "scanParams": [],
+      "expect": {
+        "status": 201
+      },
+      "scanBody": true
+    },
+    {
+      "method": "PUT",
+      "path": "/users/v1/users/{userId}",
+      "pathParams": {
+        "userId": "u-1"
+      },
+      "body": {
+        "name": "Ada Example",
+        "email": "ada@example.com"
+      },
+      "scanParams": [
+        "path:userId"
+      ],
+      "scanBody": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/users/v1/users/{userId}",
+      "pathParams": {
+        "userId": "u-1"
+      },
+      "scanParams": [
+        "path:userId"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/users/v1/users/{userId}/sessions",
+      "pathParams": {
+        "userId": "u-1"
+      },
+      "scanParams": [
+        "path:userId",
+        "header:X-Request-Id"
+      ],
+      "headers": {
+        "X-Request-Id": "req-1"
+      }
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "id": "graphql-sdl",
+  "kind": "graphql",
+  "serviceName": "weather-schema",
+  "language": "",
+  "framework": "GraphQL",
+  "graphqlStack": "GraphQL (GraphQL \u00b7 schema files only)",
+  "graphqlPath": "/graphql",
+  "operations": [
+    {
+      "type": "query",
+      "field": "forecast",
+      "arguments": [
+        "city",
+        "days"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "city": "Oslo",
+        "days": 3
+      }
+    },
+    {
+      "type": "query",
+      "field": "stations",
+      "arguments": [],
+      "selection": "{ marker }",
+      "variables": {}
+    },
+    {
+      "type": "mutation",
+      "field": "subscribeToCity",
+      "arguments": [
+        "city"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "city": "Oslo"
+      }
+    }
+  ]
+}

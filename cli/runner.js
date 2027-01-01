@@ -60,7 +60,7 @@ function headlessRunStep(environment, transport) {
     if (!prepared.ok) return verdict({ ok: false, problems: prepared.problems, status: null, headers: {}, body: '' }, { kind: 'policy', message: prepared.problems[0] });
     const started = Date.now();
     try {
-      const send = runCore.createSender(run, prepared, { environment: { ...environment, enabled: true }, transport });
+      const send = runCore.createSender(run, prepared, { environment: { ...environment, enabled: true }, transport, slashFallback: Boolean(run.operation && run.operation.protocol === 'graphql') });
       const res = await send(prepared.serialized.body);
       return verdict(runCore.finishResponse(res, run, { operation: run.operation, effectiveHeaders: prepared.effectiveHeaders, production: prepared.production, started }), null);
     } catch (error) {

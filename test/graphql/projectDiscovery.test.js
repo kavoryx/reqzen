@@ -69,7 +69,7 @@ test('scanning with no GraphQL rules chosen picks the rules that fit, and finds 
 
 test('rules the user chose are kept, and the better fit is only suggested', async () => {
   const dgs = scanRules.activeGraphqlRules(null);
-  const saved = await runScan({ sources: [{ folder: books, service: 'books-service', label: 'books' }], rules: scanRules.activeRules(null), graphqlRules: dgs, graphqlAuto: false });
+  const saved = await runScan({ sources: [{ folder: books, service: 'books-service', label: 'books' }], rules: scanRules.activeRules(null), graphqlRules: dgs, graphqlAuto: false, scanMode: 'chosen' });
   assert.equal(saved.report.rulesUsed.graphql, dgs.name);
   assert.equal(saved.report.sources[0].graphqlRules.source, 'saved');
   assert.deepEqual(saved.report.ruleSuggestions.map((s) => [s.presetId, s.applied, s.current]), [['graphql-spring', false, dgs.name]]);

@@ -13,6 +13,7 @@
     "depth": "number",
     "fields": "number"
   },
+  "maxOpenTabs": "number",
   "mode": "string",
   "notifyWhenDone": "boolean",
   "palette": "string",
@@ -22,7 +23,9 @@
     "restoreLastExecution": "boolean",
     "retentionDays": "number"
   },
+  "rescanMode": "string",
   "restoreLastSession": "boolean",
+  "scanMode": "string",
   "settingsOrder": [
     "string"
   ],

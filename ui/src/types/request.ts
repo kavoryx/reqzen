@@ -79,6 +79,7 @@ export interface RequestHistoryEntry {
 
 export interface RecentApi {
   key: string;
+  apiId?: string;
   historyId: string;
   workspaceId: string;
   operationId: string;
@@ -90,6 +91,9 @@ export interface RecentApi {
     method: string;
     path: string;
     summary: string;
+    protocol?: 'graphql';
+    operationType?: string;
+    graphqlField?: string;
   };
   createdAt: string;
   environmentName: string;

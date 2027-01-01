@@ -85,6 +85,12 @@ app.whenReady().then(() => {
     console.error('Could not open request history:', error);
     ctx.historyStoreError = 'Request history could not be opened. Check the application logs and repair or back up the history file.';
   }
+  // Recent APIs and Favorites start fresh once, when they begin to use the shared API id (the old favourites are backed up first).
+  try {
+    require('./lib/apiIdMigration').migrate({ libraryFile: ctx.libraryFile, recentHiddenFile: ctx.recentHiddenFile, historyStore: ctx.historyStore, markerFile: path.join(app.getPath('userData'), 'api-id-migration.json') });
+  } catch (error) {
+    console.error('Could not reset Recent APIs and Favorites for the new API id:', error);
+  }
   ctx.responseMappingsFile = path.join(app.getPath('userData'), 'request-history', 'response-mappings.json');
   ctx.tokenSourcesFile = path.join(app.getPath('userData'), 'token-sources.json');
   ctx.confirmationsFile = path.join(app.getPath('userData'), 'confirmations.json');

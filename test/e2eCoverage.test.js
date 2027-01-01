@@ -28,7 +28,7 @@ test('every listed spec exists and contains tests', () => {
 });
 
 test('every spec file is used by at least one area or is a cross-cutting check', () => {
-  const crossCutting = new Set(['a11y.spec.ts', 'a11y-pass.spec.ts', 'visual.spec.ts', 'links.spec.ts', 'typography.spec.ts', 'menu.spec.ts', 'materials.spec.ts', 'integration.spec.ts', 'large-response.spec.ts', 'perf.spec.ts', 'cookies.spec.ts', 'graphql-schema.spec.ts', 'graphql-builder.spec.ts', 'graphql-paging.spec.ts']);
+  const crossCutting = new Set(['a11y.spec.ts', 'a11y-pass.spec.ts', 'visual.spec.ts', 'links.spec.ts', 'typography.spec.ts', 'responsive-windows.spec.ts', 'clipboard.spec.ts', 'request-environment-curl.spec.ts', 'graphql-trailing-slash.spec.ts', 'menu.spec.ts', 'materials.spec.ts', 'integration.spec.ts', 'large-response.spec.ts', 'perf.spec.ts', 'cookies.spec.ts', 'graphql-schema.spec.ts', 'graphql-builder.spec.ts', 'graphql-paging.spec.ts']);
   const used = new Set(Object.values(coverage.areas).flat());
   const orphans = fs.readdirSync(path.join(root, 'e2e')).filter((f) => f.endsWith('.spec.ts') && !used.has(f) && !crossCutting.has(f));
   assert.deepEqual(orphans, [], 'a spec that no area lists');

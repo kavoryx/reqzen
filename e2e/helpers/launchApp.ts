@@ -58,9 +58,9 @@ export async function launchApp({ size, env, seed, args, userData: existing }: {
     async chooseFolder(folder) {
       await app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [f] })) as typeof dialog.showOpenDialog; }, folder);
     },
-    async close() {
+    async close(options: { preserveUserData?: boolean } = {}) {
       await app.close().catch(() => undefined);
-      fs.rmSync(userData, { recursive: true, force: true });
+      if (!options.preserveUserData) fs.rmSync(userData, { recursive: true, force: true });
     },
   };
 }

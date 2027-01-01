@@ -1,0 +1,67 @@
+{
+  "id": "flask-py",
+  "kind": "rest",
+  "serviceName": "flask-py",
+  "language": "Python",
+  "framework": "Flask",
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/customers/v1/customers",
+      "query": {
+        "q": "grace"
+      },
+      "scanParams": [
+        "query:q"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/customers/v1/customers",
+      "body": {
+        "name": "Grace Example",
+        "email": "grace@example.com"
+      },
+      "scanParams": [],
+      "expect": {
+        "status": 201
+      },
+      "scanBody": true
+    },
+    {
+      "method": "GET",
+      "path": "/customers/v1/customers/{customer_id}",
+      "pathParams": {
+        "customer_id": "c-1"
+      },
+      "scanParams": [
+        "path:customer_id"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/customers/v1/customers/{customer_id}",
+      "pathParams": {
+        "customer_id": "c-1"
+      },
+      "body": {
+        "name": "Grace Example",
+        "email": "grace@example.com"
+      },
+      "scanParams": [
+        "path:customer_id"
+      ],
+      "scanBody": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/customers/v1/customers/{customer_id}",
+      "pathParams": {
+        "customer_id": "c-1"
+      },
+      "scanParams": [
+        "path:customer_id"
+      ]
+    }
+  ]
+}
