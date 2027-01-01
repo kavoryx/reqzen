@@ -45,7 +45,7 @@ test('a source can be renamed from the Sources list, and the name is kept after 
   await expect(page.getByRole('dialog', { name: 'Rename source' })).toHaveCount(0);
 
   const userData = first.userData;
-  await first.close();
+  await first.close({ preserveUserData: true });
   launches.pop();
   const second = await launchApp({ size: { width: 1440, height: 1000 }, userData });
   launches.push(second);

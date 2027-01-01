@@ -85,7 +85,7 @@ export function CapturePanel({ operationId, environmentId, previewInput, lastCap
           {draft.source === 'header' && <Field label="Header name"><input value={draft.header} onChange={(event) => set({ header: event.target.value })} placeholder="Location" spellCheck={false} /></Field>}
           {draft.source !== 'status' && <Field label="Pattern (optional)" hint="The first group in brackets is used."><input value={draft.regex} onChange={(event) => set({ regex: event.target.value })} spellCheck={false} /></Field>}
           <Field label="Keep it for">
-            <select value={draft.scope} onChange={(event) => set({ scope: event.target.value as RuleDraft['scope'] })}>
+            <select aria-label="Capture scope" value={draft.scope} onChange={(event) => set({ scope: event.target.value as RuleDraft['scope'] })}>
               <option value="run">This session</option><option value="environment">This environment</option><option value="collection">This collection</option>
             </select>
           </Field>

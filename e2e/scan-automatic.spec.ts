@@ -51,7 +51,7 @@ test('"Only the rules I choose" in Settings keeps to the chosen rules and the ch
   await mode.selectOption('chosen');
   await expect(mode).toHaveValue('chosen');
   const userData = launched.userData;
-  await launched.close();
+  await launched.close({ preserveUserData: true });
   launched = await launchApp({ userData, size: { width: 1440, height: 1000 } });
   page = launched.page;
   await page.getByRole('button', { name: 'Settings' }).first().click();

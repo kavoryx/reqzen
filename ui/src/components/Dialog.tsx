@@ -34,7 +34,11 @@ export function Dialog({
   const dialogRef = useRef<HTMLElement>(null);
   const titleId = useId();
   const resizable = variant !== 'sheet';
-  const [size, setSize] = useState<{ width: number; height: number } | null>(() => (resizable ? remembered.get(title) ?? null : null));
+  const [size, setSize] = useState<{ width: number; height: number } | null>(() => {
+    if (!resizable) return null;
+    const rememberedSize = remembered.get(title);
+    return rememberedSize ? fit(rememberedSize.width, rememberedSize.height) : null;
+  });
   const drag = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
   const apply = (next: { width: number; height: number } | null) => {
     setSize(next);
