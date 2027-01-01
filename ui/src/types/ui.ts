@@ -39,6 +39,7 @@ export interface Preferences {
   /** How many requests can be open as tabs (2 to 50). */
   maxOpenTabs: number;
   scanMode: 'automatic' | 'chosen';
+  rescanMode: 'keep' | 'replace';
   settingsOrder: SettingsSection[];
 }
 

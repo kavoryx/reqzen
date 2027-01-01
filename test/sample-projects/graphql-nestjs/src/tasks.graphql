@@ -1,0 +1,15 @@
+type Query {
+  tasks(status: String, limit: Int): [Task!]!
+  task(id: ID!): Task
+}
+
+type Mutation {
+  createTask(title: String!): Task!
+  completeTask(id: ID!): Task!
+}
+
+type Task {
+  id: ID!
+  title: String!
+  status: String!
+}

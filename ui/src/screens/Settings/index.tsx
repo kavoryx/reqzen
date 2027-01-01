@@ -867,6 +867,18 @@ export function Settings({
                   <option value="chosen">Only the rules I choose</option>
                 </select>
               </Field>
+              <Field
+                settingId="scan-rules.rescan"
+                label="When the same projects are scanned again"
+                hint={preferences.rescanMode === 'replace'
+                  ? 'The new scan replaces the older scan of the same projects and keeps its name. Favorites, collections and History stay.'
+                  : 'Every scan is kept as its own source, so you can compare them. Remove old ones from the Sources list.'}
+              >
+                <select value={preferences.rescanMode} onChange={(event) => onPreferences({ rescanMode: event.target.value === 'replace' ? 'replace' : 'keep' })}>
+                  <option value="keep">Keep both scans (default)</option>
+                  <option value="replace">Replace the older scan</option>
+                </select>
+              </Field>
               <div data-setting-id="scan-rules.in-use" className="scan-in-use" role="status" aria-label="Scan rules in use">
                 <h3>Rules in use</h3>
                 {inUseRows(scanRulesView).length === 0 && <p>Loading the saved rules...</p>}

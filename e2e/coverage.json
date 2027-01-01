@@ -17,7 +17,8 @@
       "smoke.spec.ts",
       "graphql-run.spec.ts",
       "auth.spec.ts",
-      "tabs-overflow.spec.ts"
+      "tabs-overflow.spec.ts",
+      "sample-projects.spec.ts"
     ],
     "history": [
       "graphql-run.spec.ts",
@@ -48,7 +49,8 @@
       "graphql-rules.spec.ts",
       "scan-spring-placeholder.spec.ts",
       "scan-automatic.spec.ts",
-      "scan-large-parent.spec.ts"
+      "scan-large-parent.spec.ts",
+      "sample-projects.spec.ts"
     ],
     "tokens": [
       "auth.spec.ts",

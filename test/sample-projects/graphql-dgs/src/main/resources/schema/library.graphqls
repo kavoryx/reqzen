@@ -1,0 +1,21 @@
+type Query {
+  "Finds books, optionally by author."
+  books(author: String, first: Int = 10): [Book!]!
+  book(id: ID!): Book
+}
+
+type Mutation {
+  addBook(input: NewBook!): Book!
+  removeBook(id: ID!): Boolean!
+}
+
+input NewBook {
+  title: String!
+  author: String!
+}
+
+type Book {
+  id: ID!
+  title: String!
+  author: String!
+}

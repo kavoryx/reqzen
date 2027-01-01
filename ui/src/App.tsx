@@ -569,6 +569,10 @@ function App() {
           acceptAllIncompleteContracts: saved.acceptAllIncompleteContracts === true,
           acceptedIncompleteServices: arrayOf<string>(saved.acceptedIncompleteServices),
           showHeaderParameters: saved.showHeaderParameters === true,
+          // These were not restored before, so a restart showed the defaults and the next change to any setting wrote them back.
+          maxOpenTabs: Number.isInteger(saved.maxOpenTabs) && Number(saved.maxOpenTabs) >= 2 && Number(saved.maxOpenTabs) <= 50 ? Number(saved.maxOpenTabs) : defaultPreferences.maxOpenTabs,
+          scanMode: saved.scanMode === 'chosen' ? 'chosen' : 'automatic',
+          rescanMode: saved.rescanMode === 'replace' ? 'replace' : 'keep',
           useAccessTokenByDefault: typeof saved.useAccessTokenByDefault === 'boolean'
             ? saved.useAccessTokenByDefault
             : defaultPreferences.useAccessTokenByDefault,

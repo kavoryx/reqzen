@@ -1,0 +1,70 @@
+{
+  "id": "django-py",
+  "kind": "rest",
+  "serviceName": "django-py",
+  "language": "Python",
+  "framework": "Django",
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/billing/v1/invoices",
+      "scanParams": [],
+      "query": {}
+    },
+    {
+      "method": "POST",
+      "path": "/billing/v1/invoices",
+      "scanParams": [],
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/billing/v1/invoices/{invoice_id}",
+      "pathParams": {
+        "invoice_id": "inv-1"
+      },
+      "scanParams": [
+        "path:invoice_id"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/billing/v1/invoices/{invoice_id}",
+      "pathParams": {
+        "invoice_id": "inv-1"
+      },
+      "body": {
+        "status": "open"
+      },
+      "scanParams": [
+        "path:invoice_id"
+      ],
+      "scanBody": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/billing/v1/invoices/{invoice_id}",
+      "pathParams": {
+        "invoice_id": "inv-1"
+      },
+      "scanParams": [
+        "path:invoice_id"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/billing/v1/invoices/{invoice_id}/pay",
+      "pathParams": {
+        "invoice_id": "inv-1"
+      },
+      "scanParams": [
+        "path:invoice_id"
+      ],
+      "expect": {
+        "status": 201
+      }
+    }
+  ]
+}

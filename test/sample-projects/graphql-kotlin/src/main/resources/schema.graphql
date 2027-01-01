@@ -1,0 +1,14 @@
+# The schema that the graphql-kotlin Gradle plugin writes from the classes (generateSDL), kept with the project.
+type Query {
+  shipments(status: String, limit: Int): [Shipment!]!
+  shipment(id: String!): Shipment
+}
+
+type Mutation {
+  dispatchShipment(id: String!): Shipment
+}
+
+type Shipment {
+  id: String!
+  status: String!
+}

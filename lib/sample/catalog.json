@@ -260,9 +260,9 @@
               }
             },
             {
-              "name": "0",
+              "name": "page",
               "in": "query",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "integer"
               }
@@ -506,9 +506,9 @@
               }
             },
             {
-              "name": "0",
+              "name": "page",
               "in": "query",
-              "required": true,
+              "required": false,
               "schema": {
                 "type": "integer"
               }

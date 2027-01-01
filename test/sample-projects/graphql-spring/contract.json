@@ -1,0 +1,63 @@
+{
+  "id": "graphql-spring",
+  "kind": "graphql",
+  "serviceName": "reviews-service",
+  "language": "Java",
+  "framework": "GraphQL",
+  "graphqlStack": "GraphQL (GraphQL \u00b7 Spring for GraphQL)",
+  "graphqlPath": "/reviews/graphql",
+  "operations": [
+    {
+      "type": "query",
+      "field": "reviews",
+      "arguments": [
+        "productId",
+        "limit"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "productId": "p-1",
+        "limit": 3
+      }
+    },
+    {
+      "type": "query",
+      "field": "review",
+      "arguments": [
+        "id"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "id": "r-1"
+      }
+    },
+    {
+      "type": "mutation",
+      "field": "addReview",
+      "arguments": [
+        "input"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "input": {
+          "productId": "p-1",
+          "rating": 5,
+          "comment": "Great"
+        }
+      }
+    },
+    {
+      "type": "subscription",
+      "field": "reviewAdded",
+      "arguments": [
+        "productId"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "productId": "p-1"
+      },
+      "run": false,
+      "runReason": "A subscription needs a WebSocket connection (the Streams feature), not a single request."
+    }
+  ]
+}

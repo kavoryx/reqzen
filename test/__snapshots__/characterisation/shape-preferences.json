@@ -23,6 +23,7 @@
     "restoreLastExecution": "boolean",
     "retentionDays": "number"
   },
+  "rescanMode": "string",
   "restoreLastSession": "boolean",
   "scanMode": "string",
   "settingsOrder": [

@@ -136,6 +136,7 @@
           "restoreLastExecution": true,
           "retentionDays": 30
         },
+        "rescanMode": "keep",
         "restoreLastSession": true,
         "scanMode": "automatic",
         "settingsOrder": [

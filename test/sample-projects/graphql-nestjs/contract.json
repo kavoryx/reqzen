@@ -1,0 +1,57 @@
+{
+  "id": "graphql-nestjs",
+  "kind": "graphql",
+  "serviceName": "tasks-service",
+  "language": "TypeScript",
+  "framework": "GraphQL",
+  "graphqlStack": "GraphQL (GraphQL \u00b7 NestJS)",
+  "graphqlPath": "/graphql",
+  "operations": [
+    {
+      "type": "query",
+      "field": "tasks",
+      "arguments": [
+        "status",
+        "limit"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "status": "open",
+        "limit": 10
+      }
+    },
+    {
+      "type": "query",
+      "field": "task",
+      "arguments": [
+        "id"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "id": "t-1"
+      }
+    },
+    {
+      "type": "mutation",
+      "field": "createTask",
+      "arguments": [
+        "title"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "title": "Write tests"
+      }
+    },
+    {
+      "type": "mutation",
+      "field": "completeTask",
+      "arguments": [
+        "id"
+      ],
+      "selection": "{ marker }",
+      "variables": {
+        "id": "t-1"
+      }
+    }
+  ]
+}

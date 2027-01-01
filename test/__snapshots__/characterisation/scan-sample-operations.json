@@ -14,7 +14,7 @@
     "method": "GET",
     "origin": "SOURCE_CONTROLLER",
     "parameters": [
-      "path:invoice_id*:string"
+      "path:invoice_id*:integer"
     ],
     "path": "/billing/v1/invoices/{invoice_id}",
     "rules": "FastAPI",
@@ -27,8 +27,8 @@
     "method": "GET",
     "origin": "SOURCE_CONTROLLER",
     "parameters": [
-      "query:0*:integer",
-      "query:category:string"
+      "query:category:string",
+      "query:page:integer"
     ],
     "path": "/shop/v1/items",
     "rules": "Spring MVC (Java)",

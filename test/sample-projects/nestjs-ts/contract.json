@@ -1,0 +1,74 @@
+{
+  "id": "nestjs-ts",
+  "kind": "rest",
+  "serviceName": "orders-service",
+  "language": "TypeScript",
+  "framework": "NestJS",
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/orders/v1/health",
+      "scanParams": []
+    },
+    {
+      "method": "GET",
+      "path": "/orders/v1/orders",
+      "query": {
+        "status": "open",
+        "limit": "5"
+      },
+      "scanParams": [
+        "query:status",
+        "query:limit"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/orders/v1/orders/{orderId}",
+      "pathParams": {
+        "orderId": "ord-1"
+      },
+      "scanParams": [
+        "path:orderId"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/orders/v1/orders",
+      "body": {
+        "customerId": "cust-9",
+        "total": 125.5
+      },
+      "scanParams": [],
+      "scanBody": true,
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/orders/v1/orders/{orderId}",
+      "pathParams": {
+        "orderId": "ord-1"
+      },
+      "body": {
+        "customerId": "cust-9",
+        "total": 125.5
+      },
+      "scanParams": [
+        "path:orderId"
+      ],
+      "scanBody": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/orders/v1/orders/{orderId}",
+      "pathParams": {
+        "orderId": "ord-1"
+      },
+      "scanParams": [
+        "path:orderId"
+      ]
+    }
+  ]
+}
