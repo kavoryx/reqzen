@@ -67,7 +67,7 @@ async function openField(field: string) {
   const { page } = launched;
   await closeBuilder();
   await page.locator('.catalog-command textarea').fill(field);
-  await page.locator('.operation-row').filter({ hasText: field }).first().click();
+  await page.locator('.operation-row').filter({ has: page.locator('code').filter({ hasText: new RegExp(`^${field}$`) }) }).first().click();
   await expect(page.getByRole('region', { name: 'GraphQL request' })).toBeVisible();
   const auth = page.locator('details.authentication-panel');
   if ((await auth.getAttribute('open')) === null) await auth.locator('summary').click();
@@ -76,6 +76,8 @@ async function openField(field: string) {
 
 async function runField(field: string) {
   await openField(field);
+  const missing = launched.page.getByRole('group', { name: 'Arguments' }).locator('[aria-invalid="true"]');
+  for (let index = (await missing.count()) - 1; index >= 0; index -= 1) await missing.nth(index).fill('1');
   await launched.page.getByRole('button', { name: /^Send/ }).click();
   await expect(launched.page.getByTestId('graphql-result')).toContainText(`answer-from-${field}`);
 }
@@ -140,7 +142,9 @@ test('Recent APIs and Favorites keep their own names after the app is restarted'
   await launched.app.close();
   launched = await launchApp({ size: { width: 1440, height: 1000 }, userData });
   await launched.chooseFile(file);
-  await launched.page.getByRole('button', { name: /Open a snapshot/i }).click();
+  const openSnapshot = launched.page.getByRole('button', { name: /Open a snapshot/i });
+  await expect(openSnapshot.or(launched.page.locator('.operation-row').first())).toBeVisible();
+  if (await openSnapshot.isVisible()) await openSnapshot.click();
   await expect(launched.page.locator('.operation-row').first()).toBeVisible();
   await expect(recentRows()).toHaveCount(2);
   await expect(favouriteRows()).toHaveCount(1);

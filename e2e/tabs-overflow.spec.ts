@@ -47,7 +47,7 @@ async function closeBuilder() {
 async function openField(field: string) {
   await closeBuilder();
   await page().locator('.catalog-command textarea').fill(field);
-  await page().locator('.operation-row').filter({ hasText: field }).first().click();
+  await page().locator('.operation-row').filter({ has: page().locator('code').filter({ hasText: new RegExp(`^${field}$`) }) }).first().click();
   await expect(page().getByRole('region', { name: 'GraphQL request' })).toBeVisible();
 }
 async function openMany(fields: string[]) {
@@ -69,11 +69,13 @@ test('All tabs shows from seven tabs on; it lists every tab, filters, jumps and 
   await expect(allButton()).toContainText('7');
   await openMany(FIELDS.slice(7));
   await expect(allButton()).toContainText('9');
+  await expect(page().getByRole('img', { name: 'Unsent edits' })).toHaveCount(0);
 
   await allButton().click();
   await expect(menu()).toBeVisible();
   await expect(menu().locator('.tab-all-row')).toHaveCount(9);
   await expect(menu()).toContainText('9 open');
+  await expect(menu()).not.toContainText('with unsent edits');
   // More than eight tabs: a filter box appears.
   await menu().getByRole('searchbox', { name: 'Filter open tabs' }).fill('customer');
   await expect(menu().locator('.tab-all-row')).toHaveCount(2);
@@ -129,8 +131,8 @@ test('Close others and Close all keep the unsent edits safe: they ask first, and
   await expect(ask).toBeVisible();
   // Choose to keep the tab with edits.
   await ask.getByRole('button', { name: 'Close only tabs without edits' }).click();
-  await expect(page().getByRole('tab')).toHaveCount(1);
-  await expect(page().getByRole('tab')).toContainText('query customers');
+  await expect(page().getByRole('tab')).toHaveCount(0);
+  await expect(page().getByLabel('GraphQL document')).toHaveValue('query Edited { customers { id } }');
 
   // Open three more, then Close all anyway.
   await openMany(['orders', 'order', 'customer', 'searchItems', 'itemsByRegion', 'itemsByCategory']);

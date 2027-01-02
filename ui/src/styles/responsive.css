@@ -8,6 +8,8 @@
 @media (max-width: 900px) {
   :root { --sidebar-width: 190px; }
   .topbar { gap: 14px; }
+  .brand > span:last-child, .key-hint { display: none; }
+  .context-project, .context-sep { display: none; }
   .settings-layout { grid-template-columns: 180px minmax(0, 1fr); gap: 14px; }
   .operation-list { padding-right: 17px; padding-left: 17px; }
   .request-panel { width: min(900px, calc(100% - 36px)); }

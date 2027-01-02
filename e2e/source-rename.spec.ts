@@ -10,9 +10,14 @@ test.afterEach(async () => { for (const l of launches.splice(0)) await l.close()
 
 async function scanBooks(l: LaunchedApp) {
   await l.chooseFolder(books);
+  await l.page.getByRole('button', { name: 'Home' }).first().click();
   await l.page.getByRole('button', { name: /Scan a local project/i }).first().click();
   await expect(l.page.getByRole('dialog', { name: 'Choose projects to scan' })).toBeVisible();
   await l.page.getByRole('button', { name: /^Scan 1 project$/ }).click();
+  const ask = l.page.getByRole('dialog').filter({ hasText: 'Save the detected GraphQL rules?' });
+  await expect(ask).toBeVisible({ timeout: 15000 });
+  await ask.getByRole('button', { name: 'Not now' }).click();
+  await expect(ask).toHaveCount(0);
   await expect(l.page.locator('.operation-row').first()).toBeVisible();
 }
 

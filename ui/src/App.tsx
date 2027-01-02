@@ -80,6 +80,12 @@ import { onSubscriptionRequest, setStreamsAvailable } from './screens/RequestBui
 import type { SubscriptionDraft } from './screens/RequestBuilder/stream/handoff.ts';
 import type { StoredStep } from './screens/Chat/types.ts';
 
+function graphqlQueryOf(body: unknown): string {
+  if (!body || typeof body !== 'object') return '';
+  const value = body as { mode?: unknown; query?: unknown };
+  return value.mode === 'graphql' && typeof value.query === 'string' ? value.query.trim() : '';
+}
+
 function App() {
   const desktop = api;
   useDismissDetailsMenus();
@@ -196,6 +202,7 @@ function App() {
   tabsRef.current = tabs;
   const cleanDrafts = useRef(new Map<string, TabDraft>());
   const rebaseline = useRef(false);
+  const graphqlBaselinePending = useRef(false);
   const [sessionReady, setSessionReady] = useState(false);
   const undoState = useRef<UndoState>(emptyUndo);
   const saveTimer = useRef<number | null>(null);
@@ -309,8 +316,12 @@ function App() {
 
   const refreshWorkspaceSnapshots = useCallback(async () => {
     const data = record(await desktop.listSnapshots());
-    setWorkspaceSnapshots(arrayOf<WorkspaceSnapshot>(data.snapshots));
-    setActiveSnapshotId(String(data.activeId || ''));
+    const list = arrayOf<WorkspaceSnapshot>(data.snapshots);
+    const activeId = String(data.activeId || '');
+    setWorkspaceSnapshots(list);
+    setActiveSnapshotId(activeId);
+    const active = list.find((item) => item.id === activeId);
+    if (active && typeof active.name === 'string' && active.name) setSnapshotName(active.name);
   }, [desktop]);
 
   // Agent access (step S43) is behind the `mcp` flag. While it is on, a waiting action shows as a count on the Agents button.
@@ -1752,6 +1763,10 @@ function App() {
     if (!tab || tab.operationId !== selectedOperation.operationId || tab.workspaceId !== activeSnapshotId) return;
     const draft = currentDraft();
     if (rebaseline.current) { rebaseline.current = false; cleanDrafts.current.set(tab.id, draft); }
+    else if (graphqlBaselinePending.current && graphqlQueryOf(draft.body)) {
+      graphqlBaselinePending.current = false;
+      cleanDrafts.current.set(tab.id, draft);
+    }
     const clean = cleanDrafts.current.get(tab.id);
     const dirty = clean ? !draftsEqual(draft, clean) : tab.dirty;
     if (draftsEqual(tab.draft, draft) && tab.dirty === dirty) return;
@@ -1927,6 +1942,7 @@ function App() {
       ? responsesByRequest.current.get(requestKey) || null
       : null);
     rebaseline.current = true;
+    graphqlBaselinePending.current = operation.protocol === 'graphql';
     if (!preferences.requestHistory.restoreLastExecution) return;
     try {
       let entry: RequestHistoryEntry | null = null;
